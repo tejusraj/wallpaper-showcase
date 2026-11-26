@@ -8,9 +8,10 @@ When you go idle (or hit your shortcut), it hides your open windows, desktop ico
 
 ## Download & Install
 
-1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and grab **`WallpaperShowcase-Setup-1.0.1.exe`** (or **`WallpaperShowcase-Portable-1.0.1.exe`** if you prefer not to install).
-2. Run the setup wizard — you can pick whichever drive/folder you want, optionally add a desktop shortcut, and set it to start quietly when Windows boots.
-3. Open **Wallpaper Showcase**, set your unlock password, and click **Close to tray**.
+1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.0.1.exe`**.
+2. Run the installer *(if Windows SmartScreen shows "Windows protected your PC" because the app is open-source and unsigned, click **More info → Run anyway**)*.
+3. Pick any drive or folder you want, choose Desktop/Startup shortcuts, and click **Install**.
+4. Open **Wallpaper Showcase**, set your unlock password, and click **Close to tray**.
 
 ---
 

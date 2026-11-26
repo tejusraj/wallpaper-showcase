@@ -22,12 +22,13 @@ AppSupportURL={#AppURL}/issues
 AppUpdatesURL={#AppURL}/releases
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
+DisableWelcomePage=yes
 DisableProgramGroupPage=yes
+DisableReadyPage=yes
 DisableDirPage=no
 AllowNoIcons=yes
-; Per-user install by default (no UAC needed), or user can choose system-wide install for all users.
+; Per-user install with zero UAC popup and immediate Destination Folder screen.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\release
 OutputBaseFilename=WallpaperShowcase-Setup-{#AppVersion}
 SetupIconFile=..\src\WallpaperShowcase\Assets\app.ico
