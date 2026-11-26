@@ -131,15 +131,11 @@ public static class WindowsHello
                 if (task.IsCompleted) return;
                 stage.EnforceDuringHello();
 
-                if ((Native.GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0)
+                if ((Native.GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0
+                    || (Native.GetAsyncKeyState(VK_LWIN) & 0x8000) != 0
+                    || (Native.GetAsyncKeyState(VK_RWIN) & 0x8000) != 0)
                 {
                     userEscaped = true;
-                    DismissHelloWindow();
-                    return;
-                }
-                if ((Native.GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 || (Native.GetAsyncKeyState(VK_RWIN) & 0x8000) != 0)
-                {
-                    tampered = true;
                     DismissHelloWindow();
                     return;
                 }
@@ -198,7 +194,9 @@ public static class WindowsHello
                         }
                         else if (now - focusLostTick >= 150)
                         {
-                            tampered = true;
+                            // Focus moved outside Windows Hello (e.g. Win key / Start Menu):
+                            // dismiss Hello cleanly back to the locked wallpaper instead of forcing Win+L.
+                            userEscaped = true;
                             DismissHelloWindow();
                         }
                     }

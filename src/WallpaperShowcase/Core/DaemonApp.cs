@@ -30,6 +30,8 @@ public sealed class DaemonApp : ApplicationContext
     private Process? _settingsProc;
     private bool _trayHintShown;
     private bool _startingSoon;
+    private string? _notifiedUpdateTag;
+    private readonly System.Windows.Forms.Timer _updateTimer;
 
     public AppSettings Settings { get; private set; }
     public ShowcaseController Controller { get; }
@@ -109,7 +111,34 @@ public sealed class DaemonApp : ApplicationContext
 
         Task.Run(StartupManager.RefreshIfEnabled);
         ScheduleMemoryTrim(1500);
+
+        // Quietly check GitHub for updates 45s after launch, then once every 24 hours.
+        _updateTimer = new System.Windows.Forms.Timer { Interval = 45_000 };
+        _updateTimer.Tick += (_, _) =>
+        {
+            _updateTimer.Interval = 24 * 60 * 60 * 1000;
+            _ = CheckForUpdatesQuietlyAsync();
+        };
+        _updateTimer.Start();
+
         Logger.Write("App started");
+    }
+
+    private async Task CheckForUpdatesQuietlyAsync()
+    {
+        if (Controller.IsActive) return;
+        var info = await UpdateChecker.CheckAsync();
+        if (info != null && info.Tag != _notifiedUpdateTag)
+        {
+            _notifiedUpdateTag = info.Tag;
+            _ui.Post(_ =>
+            {
+                if (!Controller.IsActive)
+                    _tray.ShowHint($"Wallpaper Showcase {info.Tag} is available",
+                        "Open Settings and click Update now to upgrade automatically.");
+            }, null);
+        }
+        _ui.Post(_ => ScheduleMemoryTrim(1500), null);
     }
 
     public void OpenSettings()
@@ -223,6 +252,7 @@ public sealed class DaemonApp : ApplicationContext
             try { _startEv.Dispose(); } catch { }
             try { _quitEv.Dispose(); } catch { }
             try { _settingsProc?.Dispose(); } catch { }
+            try { _updateTimer.Stop(); _updateTimer.Dispose(); } catch { }
             try { Idle.Dispose(); } catch { }
             try { Controller.EmergencyStop(); } catch { }
             try { _hotkeys.Dispose(); } catch { }

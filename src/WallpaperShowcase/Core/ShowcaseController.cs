@@ -366,7 +366,9 @@ public sealed class ShowcaseController
         }
         else
         {
-            _stage.Enforce();
+            // Esc / Win / Cancel / focus shift: return cleanly to the locked wallpaper,
+            // dismiss any Start Menu flyout by focusing Progman, and re-enforce the stage.
+            _stage.DismissStartAndEnforce();
             if (_settings.ShowAmbientClock) _clock.SetVisible(true);
         }
     }

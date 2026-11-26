@@ -39,6 +39,7 @@ public partial class SettingsWindow : Window
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly DispatcherTimer _statusTimer;
     private readonly UserPreferenceChangedEventHandler _prefHandler;
+    private UpdateInfo? _availableUpdate;
     private bool _loading = true;
 
     private AppSettings S => _settings;
@@ -107,6 +108,8 @@ public partial class SettingsWindow : Window
         HelloStatus.Text = await WindowsHello.DescribeAvailabilityAsync();
         StartupCheck.IsChecked = await Task.Run(StartupManager.IsEnabled);
         _loading = false;
+
+        _ = CheckUpdatesAsync(silent: true);
     }
 
     private static void Fill(ComboBox combo, int[] values, int current, Func<int, string> label)
@@ -172,7 +175,7 @@ public partial class SettingsWindow : Window
             StatusText.Text = $"Ready · start it with {S.ShowcaseHotkey} or from the tray";
         }
         StartButton.IsEnabled = S.HasPassword;
-        FooterHint.Text = $"Locked: type password + Enter  ·  {S.HelloHotkey} fingerprint / PIN  ·  Win + L emergency lock";
+        FooterHint.Text = $"{UpdateChecker.CurrentVersionDisplay}  ·  {S.HelloHotkey} fingerprint / PIN  ·  Win + L backup lock";
     }
 
     private void RefreshPower()
@@ -411,6 +414,78 @@ public partial class SettingsWindow : Window
         finally
         {
             StartupCheck.IsEnabled = true;
+        }
+    }
+
+    // ---- Updates -----------------------------------------------------------
+
+    private async Task CheckUpdatesAsync(bool silent)
+    {
+        if (!silent)
+        {
+            CheckUpdatesBtn.IsEnabled = false;
+            CheckUpdatesBtn.Content = "Checking…";
+        }
+        try
+        {
+            var info = await UpdateChecker.CheckAsync();
+            if (info != null)
+            {
+                _availableUpdate = info;
+                UpdateBannerText.Text = $"Wallpaper Showcase {info.Tag} is available (you have {UpdateChecker.CurrentVersionDisplay})";
+                UpdateBanner.Visibility = Visibility.Visible;
+                CheckUpdatesBtn.Content = $"Update {info.Tag}";
+            }
+            else if (!silent)
+            {
+                CheckUpdatesBtn.Content = "Up to date ✓";
+                await Task.Delay(2500);
+                CheckUpdatesBtn.Content = "Check for updates";
+            }
+        }
+        finally
+        {
+            CheckUpdatesBtn.IsEnabled = true;
+        }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_availableUpdate != null)
+        {
+            UpdateNow_Click(sender, e);
+            return;
+        }
+        await CheckUpdatesAsync(silent: false);
+    }
+
+    private async void UpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_availableUpdate == null) return;
+        UpdateNowButton.IsEnabled = false;
+        CheckUpdatesBtn.IsEnabled = false;
+        UpdateBannerText.Text = $"Downloading Wallpaper Showcase {_availableUpdate.Tag}…";
+        try
+        {
+            bool started = await UpdateChecker.DownloadAndInstallAsync(_availableUpdate,
+                pct => Dispatcher.BeginInvoke(() => UpdateBannerText.Text = $"Downloading {_availableUpdate.Tag}… {pct}%"));
+            if (started)
+            {
+                UpdateBannerText.Text = "Installing update…";
+                Close();
+            }
+            else
+            {
+                UpdateBannerText.Text = "Opened GitHub release page to download manually.";
+                UpdateNowButton.IsEnabled = true;
+                CheckUpdatesBtn.IsEnabled = true;
+            }
+        }
+        catch
+        {
+            UpdateBannerText.Text = "Download failed — click Update now to retry.";
+            UpdateNowButton.IsEnabled = true;
+            CheckUpdatesBtn.IsEnabled = true;
         }
     }
 

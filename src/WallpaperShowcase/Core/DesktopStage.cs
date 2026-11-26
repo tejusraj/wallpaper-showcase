@@ -69,6 +69,18 @@ public sealed class DesktopStage
         ClampCursorToCorner();
     }
 
+    /// <summary>Dismisses any open Start Menu / shell flyout (e.g. after pressing Win during Hello) and re-enforces stage.</summary>
+    public void DismissStartAndEnforce()
+    {
+        var progman = Native.FindWindow("Progman", null);
+        if (progman != IntPtr.Zero) WindowsHello.ForceForeground(progman);
+        MinimizeAppWindows();
+        HideTaskbars();
+        if (_hiddenIcons == IntPtr.Zero || !Native.IsWindow(_hiddenIcons) || Native.IsWindowVisible(_hiddenIcons))
+            HideIcons();
+        RehideCursorsAndClamp();
+    }
+
     /// <summary>Called every 50 ms while Windows Hello is open so taskbars and icons stay hidden.</summary>
     public void EnforceDuringHello()
     {

@@ -56,6 +56,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -93,7 +94,25 @@
             </Grid>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,16,24,8">
+        <!-- Hidden-by-default Update Banner (shown only when a newer GitHub release is available) -->
+        <Border x:Name="UpdateBanner" Grid.Row="1" Visibility="Collapsed" Padding="24,10"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderThickness="0,0,0,1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource CardIcon}" Text="&#xE896;" FontSize="15"/>
+                <TextBlock x:Name="UpdateBannerText" Grid.Column="1" VerticalAlignment="Center" FontSize="12.5"
+                           FontWeight="SemiBold" Text="Update available"/>
+                <Button x:Name="UpdateNowButton" Grid.Column="2" Content="Update now" Padding="14,5"
+                        Style="{DynamicResource AccentButtonStyle}" Click="UpdateNow_Click"/>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="24,16,24,8">
             <StackPanel>
 
                 <!-- 1. Password -->
@@ -214,7 +233,7 @@
                             <TextBlock Style="{StaticResource CardTitle}" Text="Unlock PC with Fingerprint / PIN"/>
                         </StackPanel>
                         <TextBlock Style="{StaticResource Hint}"
-                                   Text="Press your secret shortcut while locked to unlock with your fingerprint or PIN. Press Esc to dismiss back to wallpaper."/>
+                                   Text="Press your secret shortcut while locked to unlock with your fingerprint or PIN. Press Esc or Win to close it back to your wallpaper."/>
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -349,12 +368,19 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+        <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                 Padding="24,10">
             <Grid>
-                <TextBlock x:Name="FooterHint" VerticalAlignment="Center" FontSize="11.5"
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="FooterHint" VerticalAlignment="Center" FontSize="11.5" Margin="0,0,12,0"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                <Button HorizontalAlignment="Right" Content="Close to tray" Padding="16,6" Click="Close_Click"/>
+                <Button x:Name="CheckUpdatesBtn" Grid.Column="1" Content="Check for updates" Padding="12,6"
+                        Margin="0,0,8,0" Click="CheckUpdates_Click"/>
+                <Button Grid.Column="2" Content="Close to tray" Padding="16,6" Click="Close_Click"/>
             </Grid>
         </Border>
     </Grid>

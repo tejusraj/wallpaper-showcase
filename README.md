@@ -8,7 +8,7 @@ When you go idle (or hit your shortcut), it hides your open windows, desktop ico
 
 ## Download & Install
 
-1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.0.1.exe`**.
+1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.1.0.exe`**.
 2. Run the installer *(if Windows SmartScreen shows "Windows protected your PC" because the app is open-source and unsigned, click **More info → Run anyway**)*.
 3. Pick any drive or folder you want, choose Desktop/Startup shortcuts, and click **Install**.
 4. Open **Wallpaper Showcase**, set your unlock password, and click **Close to tray**.
@@ -19,7 +19,8 @@ When you go idle (or hit your shortcut), it hides your open windows, desktop ico
 
 - **Pure animated wallpaper** — minimizes your apps, hides desktop icons and taskbars across all monitors, and hides the cursor while Wallpaper Engine keeps animating at full speed.
 - **Blind password unlock** — nothing pops up while locked. Just type your password (Numpad works too) and hit `Enter` to get right back to your desktop.
-- **Fingerprint & PIN unlock (Windows Hello)** — press your secret shortcut (`Ctrl + Shift + F12` by default) to pull up Windows Hello. Press `Esc` anytime to close it back to your wallpaper, and if anyone tries pressing the `Win` key or clicking outside the prompt, Windows locks right away.
+- **Fingerprint & PIN unlock (Windows Hello)** — press your secret shortcut (`Ctrl + Shift + F12` by default) to pull up Windows Hello. Press `Esc` or `Win` anytime to close it cleanly back to your wallpaper.
+- **Built-in updates** — quietly checks GitHub Releases for new versions and lets you upgrade in one click while keeping your settings and password intact.
 - **Always-working `Win + L` backup & `Ctrl + Alt + Del` safety** — `Win + L` always locks Windows immediately as a backup. Too many wrong passwords or `Ctrl + Alt + Del` also drops straight to the normal Windows lock screen.
 - **Knows when you're actually watching something** — pauses auto-lock automatically if a video or call is playing (even in a regular browser tab), if another app is playing audio (ignoring Wallpaper Engine's own music), or if the app in front of you is busy working. Also shows a quiet 10-second corner countdown before locking so a quick mouse nudge cancels it.
 - **Privacy & laptop battery care** — hides Windows toast notifications while locked so messages don't pop up over your wallpaper, and automatically locks Windows (`Win + L`) if your unplugged laptop drops below your chosen battery limit (20% by default).
