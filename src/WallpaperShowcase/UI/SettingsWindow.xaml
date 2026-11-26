@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Wallpaper Showcase"
         ThemeMode="System"
-        Width="720" Height="840" MinWidth="600" MinHeight="540"
+        Width="680" Height="780" MinWidth="580" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Icon="/Assets/app.png"
         FontFamily="Segoe UI Variable Text, Segoe UI">
@@ -14,35 +14,35 @@
             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="22,18,22,18"/>
-            <Setter Property="Margin" Value="0,0,0,12"/>
+            <Setter Property="Padding" Value="20,16,20,16"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
         <Style x:Key="CardIcon" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="17"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,14,0"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
             <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
         </Style>
         <Style x:Key="CardTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="14.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <Style x:Key="Caption" TargetType="TextBlock">
+        <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="LineHeight" Value="18"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="LineHeight" Value="17"/>
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,0,0,6"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
         </Style>
         <Style x:Key="Status" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,10,0,0"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="RowDivider" TargetType="Border">
@@ -61,7 +61,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Padding="28,22,28,18"
+        <Border Grid.Row="0" Padding="24,18,24,16"
                 BorderThickness="0,0,0,1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -69,17 +69,17 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Image Source="/Assets/app.png" Width="48" Height="48" VerticalAlignment="Center"
+                <Image Source="/Assets/app.png" Width="44" Height="44" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
-                    <TextBlock Text="Wallpaper Showcase" FontSize="22" FontWeight="SemiBold"
+                <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
+                    <TextBlock Text="Wallpaper Showcase" FontSize="20" FontWeight="SemiBold"
                                FontFamily="Segoe UI Variable Display, Segoe UI"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                         <Ellipse x:Name="StatusDot" Width="8" Height="8" VerticalAlignment="Center" Fill="Orange"/>
-                        <TextBlock x:Name="StatusText" Margin="8,0,0,0" FontSize="13"
+                        <TextBlock x:Name="StatusText" Margin="7,0,0,0" FontSize="12.5"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="…"/>
                     </StackPanel>
-                    <TextBlock x:Name="LiveStatus" Margin="16,2,0,0" FontSize="12" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="LiveStatus" Margin="15,2,0,0" FontSize="11.5" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
                 </StackPanel>
                 <Button x:Name="StartButton" Grid.Column="2" Padding="18,9" VerticalAlignment="Center"
@@ -93,26 +93,26 @@
             </Grid>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,18,28,10">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,16,24,8">
             <StackPanel>
 
-                <!-- Password -->
+                <!-- 1. Password -->
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Style="{StaticResource CardIcon}" Text="&#xE72E;"/>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Unlock password"/>
                         </StackPanel>
-                        <TextBlock Style="{StaticResource Caption}"
-                                   Text="Nothing appears on screen while locked — type your password blind and press Enter (Numpad supported). Press Esc anytime to clear typed keys."/>
-                        <Grid Margin="0,14,0,0">
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="Type your password blind on the locked screen and press Enter to unlock (Esc clears)."/>
+                        <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="10"/>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
@@ -130,112 +130,131 @@
                                 </Grid>
                             </StackPanel>
                             <ToggleButton x:Name="RevealPasswordBtn" Grid.Column="4" VerticalAlignment="Bottom"
-                                          Padding="10,7" ToolTip="Show or hide password"
+                                          Padding="9,7" ToolTip="Show or hide password"
                                           Checked="RevealPassword_Changed" Unchecked="RevealPassword_Changed">
                                 <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE7B3;" FontSize="14"/>
                             </ToggleButton>
-                            <Button Grid.Column="6" VerticalAlignment="Bottom" Content="Save password"
-                                    Padding="16,6" Click="SavePassword_Click"/>
+                            <Button Grid.Column="6" VerticalAlignment="Bottom" Content="Save"
+                                    Padding="18,6" Click="SavePassword_Click"/>
                         </Grid>
                         <TextBlock x:Name="PasswordStatus" Style="{StaticResource Status}"/>
                     </StackPanel>
                 </Border>
 
-                <!-- Windows Hello -->
+                <!-- 2. Instant Showcase -->
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE928;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Fingerprint &amp; PIN (Windows Hello)"/>
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource Caption}"
-                                   Text="Press your secret shortcut while locked to bring up Windows Hello. Touch your fingerprint sensor or enter your PIN. Press Esc anytime to dismiss Hello back to your wallpaper, or Win + L for an instant Windows lock."/>
-                        <Grid Margin="0,14,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="12"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource FieldLabel}" Text="Secret shortcut (click box, then press keys)"/>
-                                <TextBox x:Name="HelloHotkeyBox" IsReadOnly="True" IsReadOnlyCaretVisible="False"
-                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="hello"/>
-                            </StackPanel>
-                            <Button x:Name="TestHelloButton" Grid.Column="2" VerticalAlignment="Bottom"
-                                    Content="Test Windows Hello" Padding="16,6" Click="TestHello_Click"/>
-                        </Grid>
-                        <TextBlock x:Name="HelloStatus" Style="{StaticResource Status}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Auto-start -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE823;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Smart idle auto-start"/>
-                        </StackPanel>
-                        <Grid Margin="0,6,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <CheckBox x:Name="AutoLockCheck" VerticalAlignment="Center"
-                                      Content="Start showcase automatically when my laptop is idle"
-                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="After" VerticalAlignment="Center" Margin="0,0,8,0"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                <ComboBox x:Name="IdleCombo" Width="135" SelectionChanged="Option_Changed"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Style="{StaticResource RowDivider}"/>
-
-                        <StackPanel Margin="4,0,0,0">
-                            <CheckBox x:Name="FullscreenCheck" Margin="0,2,0,8"
-                                      Content="Pause while a full-screen game or presentation is open"
-                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
-                            <CheckBox x:Name="VideoBusyCheck" Margin="0,0,0,8"
-                                      Content="Pause while watching a video, in a call, or an active foreground app is working"
-                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
-                            <CheckBox x:Name="AudioCheck" Margin="0,0,0,8"
-                                      Content="Pause while another app is playing audio (automatically ignores Wallpaper Engine)"
-                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
-                            <CheckBox x:Name="CountdownCheck" Margin="0,0,0,2"
-                                      Content="Show a smooth 10-second corner countdown ring before auto-starting"
-                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
-                        </StackPanel>
-
-                        <Border Style="{StaticResource RowDivider}"/>
-
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="200"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Instant showcase shortcut" FontSize="13"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="Global hotkey to lock and showcase immediately from anywhere"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                    <TextBlock Style="{StaticResource CardIcon}" Text="&#xE945;"/>
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Instant showcase"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Press this shortcut anywhere to lock and show your wallpaper right away."/>
                             </StackPanel>
                             <TextBox x:Name="ShowcaseHotkeyBox" Grid.Column="1" VerticalAlignment="Center"
                                      IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                                     ToolTip="Click here, then press your new shortcut"
                                      PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="showcase"/>
                         </Grid>
                         <TextBlock x:Name="HotkeyStatus" Style="{StaticResource Status}"/>
                     </StackPanel>
                 </Border>
 
-                <!-- Security -->
+                <!-- 3. Auto-start when idle -->
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xEA18;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Privacy, security &amp; battery"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource CardIcon}" Text="&#xE823;"/>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="Auto-start when idle"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="After" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                <ComboBox x:Name="IdleCombo" Width="130" SelectionChanged="Option_Changed"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <CheckBox x:Name="AutoLockCheck" Margin="0,10,0,0"
+                                  Content="Lock and showcase automatically when I'm away"
+                                  Checked="Option_Changed" Unchecked="Option_Changed"/>
+
+                        <StackPanel Margin="26,8,0,0">
+                            <CheckBox x:Name="VideoBusyCheck" Margin="0,0,0,6"
+                                      Content="Pause while watching a video, in a call, or an active app is working"
+                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
+                            <CheckBox x:Name="AudioCheck" Margin="0,0,0,6"
+                                      Content="Pause while audio is playing (ignores Wallpaper Engine)"
+                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
+                            <CheckBox x:Name="FullscreenCheck" Margin="0,0,0,6"
+                                      Content="Pause while a fullscreen game or presentation is open"
+                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
+                            <CheckBox x:Name="CountdownCheck"
+                                      Content="Show a 10-second corner countdown before locking"
+                                      Checked="Option_Changed" Unchecked="Option_Changed"/>
                         </StackPanel>
-                        <CheckBox x:Name="HideNotificationsCheck" Margin="0,4,0,0"
-                                  Content="Hide Windows toast notifications while showcasing (prevents private messages showing over your wallpaper)"
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Unlock PC with Fingerprint / PIN -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE928;"/>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Unlock PC with Fingerprint / PIN"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="Press your secret shortcut while locked to unlock with your fingerprint or PIN. Press Esc to dismiss back to wallpaper."/>
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Secret unlock shortcut (click, then press keys)"/>
+                                <TextBox x:Name="HelloHotkeyBox" IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown" Tag="hello"/>
+                            </StackPanel>
+                            <Button x:Name="TestHelloButton" Grid.Column="2" VerticalAlignment="Bottom"
+                                    Content="Test Fingerprint / PIN" Padding="14,6" Click="TestHello_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="HelloStatus" Style="{StaticResource Status}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 5. Startup (single compact row) -->
+                <Border Style="{StaticResource Card}" Padding="20,13,20,13">
+                    <StackPanel>
+                        <CheckBox x:Name="StartupCheck"
+                                  Content="Start Wallpaper Showcase quietly in the system tray when I sign in"
+                                  Checked="Startup_Changed" Unchecked="Startup_Changed"/>
+                        <TextBlock x:Name="StartupStatus" Style="{StaticResource Status}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Collapsible: Privacy, Battery & Appearance -->
+                <Expander Margin="0,0,0,10" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE713;" FontSize="15"/>
+                            <TextBlock Text="More options — Privacy, Battery, Clock &amp; Fade" FontWeight="SemiBold" FontSize="13.5"/>
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="6,10,6,6">
+                        <CheckBox x:Name="HideNotificationsCheck"
+                                  Content="Hide Windows notifications while showcasing"
                                   Checked="Option_Changed" Unchecked="Option_Changed"/>
 
                         <Border Style="{StaticResource RowDivider}"/>
@@ -246,13 +265,13 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <CheckBox x:Name="BatteryGuardCheck" VerticalAlignment="Center"
-                                      Content="Battery guard: lock Windows (Win + L) &amp; let screen sleep if unplugged battery hits"
+                                      Content="Battery guard — lock Windows (Win + L) if unplugged battery drops to"
                                       Checked="Option_Changed" Unchecked="Option_Changed"/>
-                            <ComboBox x:Name="BatteryPercentCombo" Grid.Column="1" Width="90" Margin="10,0,0,0"
+                            <ComboBox x:Name="BatteryPercentCombo" Grid.Column="1" Width="85" Margin="10,0,0,0"
                                       SelectionChanged="Option_Changed"/>
                         </Grid>
                         <CheckBox x:Name="PluggedInOnlyCheck" Margin="0,8,0,0"
-                                  Content="Only keep screen awake while plugged in (let Windows dim/turn off screen normally on battery)"
+                                  Content="Only keep screen awake while plugged in"
                                   Checked="Option_Changed" Unchecked="Option_Changed"/>
 
                         <Border Style="{StaticResource RowDivider}"/>
@@ -265,110 +284,75 @@
                             <TextBlock Text="Lock Windows (Win + L) after wrong password attempts" VerticalAlignment="Center"/>
                             <ComboBox x:Name="AttemptsCombo" Grid.Column="1" Width="110" SelectionChanged="Option_Changed"/>
                         </Grid>
-                        <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0"
-                                   Text="Win + L always works at hardware-hook priority as an instant emergency backup. Pressing Ctrl + Alt + Del or tampering outside Windows Hello also switches immediately to the real Windows lock screen."/>
-                    </StackPanel>
-                </Border>
 
-                <!-- Appearance & feel -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE790;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Showcase appearance &amp; transitions"/>
-                        </StackPanel>
-                        <Grid Margin="0,4,0,0">
+                        <Border Style="{StaticResource RowDivider}"/>
+
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Transition fade speed" FontSize="13"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="Hardware-composited fade when entering and exiting showcase"/>
-                            </StackPanel>
-                            <ComboBox x:Name="FadeSpeedCombo" Grid.Column="1" Width="135" VerticalAlignment="Center"
-                                      SelectionChanged="Option_Changed"/>
+                            <TextBlock Text="Transition fade speed" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="FadeSpeedCombo" Grid.Column="1" Width="130" SelectionChanged="Option_Changed"/>
                         </Grid>
 
-                        <Border Style="{StaticResource RowDivider}"/>
-
-                        <CheckBox x:Name="AmbientClockCheck"
-                                  Content="Show a minimal transparent clock &amp; date over the wallpaper (off = pure wallpaper)"
+                        <CheckBox x:Name="AmbientClockCheck" Margin="0,10,0,0"
+                                  Content="Show minimal transparent clock &amp; date on wallpaper"
                                   Checked="Option_Changed" Unchecked="Option_Changed"/>
-                        <StackPanel Orientation="Horizontal" Margin="28,10,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="26,8,0,0">
                             <TextBlock Text="Corner" VerticalAlignment="Center" Margin="0,0,8,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            <ComboBox x:Name="ClockCornerCombo" Width="135" SelectionChanged="Option_Changed"/>
-                            <CheckBox x:Name="Clock24HourCheck" Margin="20,0,0,0" VerticalAlignment="Center"
+                            <ComboBox x:Name="ClockCornerCombo" Width="130" SelectionChanged="Option_Changed"/>
+                            <CheckBox x:Name="Clock24HourCheck" Margin="18,0,0,0" VerticalAlignment="Center"
                                       Content="24-hour format" Checked="Option_Changed" Unchecked="Option_Changed"/>
                         </StackPanel>
                     </StackPanel>
-                </Border>
+                </Expander>
 
-                <!-- Startup -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE7E8;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Windows startup"/>
+                <!-- Collapsible: Power check & Wallpaper Engine tip (auto-expands if any power warning) -->
+                <Expander x:Name="PowerExpander" Margin="0,0,0,10" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE946;" FontSize="15"/>
+                            <TextBlock x:Name="PowerHeaderText" Text="Screen power check &amp; Wallpaper Engine tip"
+                                       FontWeight="SemiBold" FontSize="13.5"/>
                         </StackPanel>
-                        <CheckBox x:Name="StartupCheck" Margin="0,4,0,0"
-                                  Content="Start Wallpaper Showcase silently in the system tray when I sign in"
-                                  Checked="Startup_Changed" Unchecked="Startup_Changed"/>
-                        <TextBlock x:Name="StartupStatus" Style="{StaticResource Status}"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Screen & power -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xE945;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Screen &amp; power readiness"/>
-                        </StackPanel>
-                        <TextBlock x:Name="PowerOk" Style="{StaticResource Caption}"
-                                   Text="✓  All good — Windows won't turn off your screen before the showcase starts, and the showcase keeps your display awake while active."/>
+                    </Expander.Header>
+                    <StackPanel Margin="6,10,6,6">
+                        <TextBlock x:Name="PowerOk" Style="{StaticResource Hint}"
+                                   Text="✓  All good — Windows won't turn off your screen before the showcase starts."/>
                         <ItemsControl x:Name="PowerList" Margin="0,4,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="22"/>
+                                            <ColumnDefinition Width="20"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="⚠" Foreground="#E0A100" FontSize="13"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" FontSize="12.5"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" FontSize="12"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button Content="Open Windows power settings" Padding="14,6" Click="OpenPower_Click"/>
-                            <Button Content="Re-check" Padding="14,6" Margin="8,0,0,0" Click="Recheck_Click"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Open Windows power settings" Padding="12,5" Click="OpenPower_Click"/>
+                            <Button Content="Re-check" Padding="12,5" Margin="8,0,0,0" Click="Recheck_Click"/>
                         </StackPanel>
+                        <Border Style="{StaticResource RowDivider}"/>
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="Wallpaper Engine tip: in Settings › Performance, set “Other application focused” and “Other application maximized” to Keep running so your wallpaper stays smooth."/>
                     </StackPanel>
-                </Border>
-
-                <!-- Wallpaper Engine tip -->
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Style="{StaticResource CardIcon}" Text="&#xEB9F;"/>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="Wallpaper Engine performance tip"/>
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource Caption}"
-                                   Text="In Wallpaper Engine › Settings › Performance, set “Other application focused” and “Other application maximized” to Keep running so animations stay at full FPS."/>
-                    </StackPanel>
-                </Border>
+                </Expander>
 
             </StackPanel>
         </ScrollViewer>
 
         <!-- Footer -->
         <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                Padding="28,12">
+                Padding="24,10">
             <Grid>
-                <TextBlock x:Name="FooterHint" VerticalAlignment="Center" FontSize="12"
+                <TextBlock x:Name="FooterHint" VerticalAlignment="Center" FontSize="11.5"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                 <Button HorizontalAlignment="Right" Content="Close to tray" Padding="16,6" Click="Close_Click"/>
             </Grid>

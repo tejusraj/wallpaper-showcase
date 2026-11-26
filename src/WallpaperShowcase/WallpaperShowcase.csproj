@@ -19,7 +19,7 @@
     <Product>Wallpaper Showcase</Product>
     <AssemblyTitle>Wallpaper Showcase</AssemblyTitle>
     <Description>Locks keyboard and mouse while your animated wallpaper stays on display.</Description>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Company>tejusraj</Company>
     <Copyright>© 2026 tejusraj</Copyright>
     <!-- Fluent (Windows 11) theme for WPF is flagged experimental -->

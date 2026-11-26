@@ -181,6 +181,15 @@ public partial class SettingsWindow : Window
         PowerList.ItemsSource = warnings;
         PowerList.Visibility = warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PowerOk.Visibility = warnings.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (warnings.Count > 0)
+        {
+            PowerHeaderText.Text = $"Screen power check ({warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}) & tips";
+            PowerExpander.IsExpanded = true;
+        }
+        else
+        {
+            PowerHeaderText.Text = "Screen power check (all good) & tips";
+        }
     }
 
     private void UpdateEnabledState()
