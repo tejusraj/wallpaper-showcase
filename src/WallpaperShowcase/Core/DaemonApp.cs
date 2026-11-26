@@ -1,0 +1,234 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using WallpaperShowcase.UI;
+
+namespace WallpaperShowcase.Core;
+
+/// <summary>
+/// Ultra-lightweight, zero-WPF background tray and lock daemon.
+/// Launches the WPF Settings window only on demand as a short-lived child process (`--settings`)
+/// so closing Settings immediately releases 100% of WPF memory back to Windows.
+/// </summary>
+public sealed class DaemonApp : ApplicationContext
+{
+    private readonly SynchronizationContext _ui;
+    private readonly AppIpc.StatusPublisher _statusPub;
+    private readonly EventWaitHandle _openEv;
+    private readonly EventWaitHandle _reloadEv;
+    private readonly EventWaitHandle _startEv;
+    private readonly EventWaitHandle _quitEv;
+    private readonly RegisteredWaitHandle _openReg;
+    private readonly RegisteredWaitHandle _reloadReg;
+    private readonly RegisteredWaitHandle _startReg;
+    private readonly RegisteredWaitHandle _quitReg;
+    private readonly HotkeyHost _hotkeys;
+    private readonly TrayIcon _tray;
+
+    private Process? _settingsProc;
+    private bool _trayHintShown;
+    private bool _startingSoon;
+
+    public AppSettings Settings { get; private set; }
+    public ShowcaseController Controller { get; }
+    public IdleMonitor Idle { get; }
+    public IntPtr MessageWindowHandle => _hotkeys.Handle;
+
+    public static void Run(bool trayOnly)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        using var mutex = new Mutex(true, AppIpc.DaemonMutexName, out bool firstInstance);
+        if (!firstInstance)
+        {
+            if (!trayOnly) AppIpc.Signal(AppIpc.OpenSettingsEvent);
+            return;
+        }
+
+        DesktopStage.RecoverIfNeeded();
+        NotificationGuard.RecoverIfNeeded();
+
+        using var app = new DaemonApp(trayOnly);
+        AppDomain.CurrentDomain.UnhandledException += (_, a) =>
+        {
+            Logger.Write("Fatal: " + a.ExceptionObject);
+            app.Controller.EmergencyStop();
+        };
+        Application.ThreadException += (_, a) =>
+        {
+            Logger.Write("Daemon exception: " + a.Exception);
+            if (app.Controller.IsActive) app.Controller.EmergencyStop();
+        };
+
+        Application.Run(app);
+    }
+
+    private DaemonApp(bool trayOnly)
+    {
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        _ui = SynchronizationContext.Current!;
+
+        Settings = AppSettings.Load();
+        _statusPub = new AppIpc.StatusPublisher();
+
+        Controller = new ShowcaseController(Settings, _ui, () => ScheduleMemoryTrim(500));
+        Controller.StateChanged += (_, _) => _tray?.Refresh();
+
+        Idle = new IdleMonitor(Settings, Controller);
+        Idle.StatusChanged += () =>
+        {
+            _statusPub.Publish(Idle.StatusText);
+            _tray?.Refresh();
+        };
+
+        _hotkeys = new HotkeyHost();
+        _hotkeys.Pressed += StartShowcaseSoon;
+        ApplyShowcaseHotkey();
+
+        _tray = new TrayIcon(this);
+
+        _openEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.OpenSettingsEvent);
+        _reloadEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.ReloadSettingsEvent);
+        _startEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.StartNowEvent);
+        _quitEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.QuitDaemonEvent);
+
+        _openReg = ThreadPool.RegisterWaitForSingleObject(_openEv, (_, _) => _ui.Post(_ => OpenSettings(), null), null, Timeout.Infinite, false);
+        _reloadReg = ThreadPool.RegisterWaitForSingleObject(_reloadEv, (_, _) => _ui.Post(_ => ReloadSettings(), null), null, Timeout.Infinite, false);
+        _startReg = ThreadPool.RegisterWaitForSingleObject(_startEv, (_, _) => _ui.Post(_ => StartShowcaseSoon(), null), null, Timeout.Infinite, false);
+        _quitReg = ThreadPool.RegisterWaitForSingleObject(_quitEv, (_, _) => _ui.Post(_ => ExitApp(), null), null, Timeout.Infinite, false);
+
+        Idle.Start();
+        _statusPub.Publish(Idle.StatusText);
+
+        if (!trayOnly || !Settings.HasPassword)
+            OpenSettings();
+
+        Task.Run(StartupManager.RefreshIfEnabled);
+        ScheduleMemoryTrim(1500);
+        Logger.Write("App started");
+    }
+
+    public void OpenSettings()
+    {
+        if (Controller.IsActive) return;
+
+        // If our own Settings UI process is already open, signal it directly by IPC (never FindWindow by title).
+        if (AppIpc.IsSettingsWindowOpen())
+        {
+            AppIpc.Signal(AppIpc.ActivateSettingsEvent);
+            return;
+        }
+
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe)) return;
+            var p = Process.Start(new ProcessStartInfo(exe, "--settings") { UseShellExecute = false });
+            if (p != null)
+            {
+                _settingsProc?.Dispose();
+                _settingsProc = p;
+                p.EnableRaisingEvents = true;
+                p.Exited += (_, _) => _ui.Post(_ => OnSettingsClosed(), null);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Write("OpenSettings failed: " + ex.Message);
+        }
+    }
+
+    private void OnSettingsClosed()
+    {
+        if (!_trayHintShown && !Controller.IsActive)
+        {
+            _trayHintShown = true;
+            _tray.ShowHint("Wallpaper Showcase is running quietly",
+                "It watches for idle time from the system tray using minimal RAM. Right-click the icon for quick options.");
+        }
+        ScheduleMemoryTrim(400);
+    }
+
+    private void ReloadSettings()
+    {
+        Settings = AppSettings.Load();
+        Controller.UpdateSettings(Settings);
+        Idle.UpdateSettings(Settings);
+        ApplyShowcaseHotkey();
+        _tray.Refresh();
+    }
+
+    public bool ApplyShowcaseHotkey() => _hotkeys.Register(Settings.ShowcaseHotkey);
+
+    public void StartShowcaseSoon()
+    {
+        if (Controller.IsActive || _startingSoon) return;
+        if (!Settings.HasPassword)
+        {
+            OpenSettings();
+            return;
+        }
+
+        _startingSoon = true;
+        _trayHintShown = true;
+        Idle.HidePill();
+
+        // Signal our own Settings UI process to close cleanly if open.
+        AppIpc.Signal(AppIpc.CloseSettingsEvent);
+
+        var t = new System.Windows.Forms.Timer { Interval = 320 };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            t.Dispose();
+            _startingSoon = false;
+            Controller.Start();
+        };
+        t.Start();
+    }
+
+    public void ScheduleMemoryTrim(int delayMs = 400)
+    {
+        var t = new System.Windows.Forms.Timer { Interval = delayMs };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            t.Dispose();
+            if (!Controller.IsActive) MemoryTrimmer.Trim();
+        };
+        t.Start();
+    }
+
+    public void ExitApp()
+    {
+        AppIpc.Signal(AppIpc.CloseSettingsEvent);
+        Controller.EmergencyStop();
+        ExitThread();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            try { _openReg.Unregister(null); } catch { }
+            try { _reloadReg.Unregister(null); } catch { }
+            try { _startReg.Unregister(null); } catch { }
+            try { _quitReg.Unregister(null); } catch { }
+            try { _openEv.Dispose(); } catch { }
+            try { _reloadEv.Dispose(); } catch { }
+            try { _startEv.Dispose(); } catch { }
+            try { _quitEv.Dispose(); } catch { }
+            try { _settingsProc?.Dispose(); } catch { }
+            try { Idle.Dispose(); } catch { }
+            try { Controller.EmergencyStop(); } catch { }
+            try { _hotkeys.Dispose(); } catch { }
+            try { _tray.Dispose(); } catch { }
+            try { _statusPub.Dispose(); } catch { }
+        }
+        base.Dispose(disposing);
+    }
+}

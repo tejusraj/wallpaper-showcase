@@ -1,0 +1,21 @@
+# Local SDK & package caches (never commit)
+.dotnet/
+.dotnet_home/
+.nuget/
+dotnet-install.ps1
+
+# Build & release binaries (upload to GitHub Releases instead)
+src/**/bin/
+src/**/obj/
+dist/
+release/
+WallpaperShowcase.exe
+*.bak
+
+# IDE & OS clutter
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
