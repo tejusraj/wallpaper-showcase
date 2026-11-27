@@ -3,7 +3,7 @@ using System.IO;
 
 namespace WallpaperShowcase.Core;
 
-/// <summary>Tiny rolling log in %APPDATA%\WallpaperShowcase\log.txt (never contains passwords).</summary>
+/// <summary>Tiny rolling log in %APPDATA%\WallpaperShowcase\app.log (never contains passwords).</summary>
 public static class Logger
 {
     private static readonly object Gate = new();

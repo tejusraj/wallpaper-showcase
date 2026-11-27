@@ -54,20 +54,16 @@ public sealed class IdleMonitor : IDisposable
         Tick();
     }
 
-    public bool PausedByUser { get; set; }
-
     public bool IsTimedPauseActive => _pausedUntilTick > Environment.TickCount64;
 
     public void PauseFor(TimeSpan duration)
     {
-        PausedByUser = false;
         _pausedUntilTick = Environment.TickCount64 + (long)duration.TotalMilliseconds;
         Tick();
     }
 
     public void ResumeAutoStart()
     {
-        PausedByUser = false;
         _pausedUntilTick = 0;
         Tick();
     }
@@ -110,7 +106,6 @@ public sealed class IdleMonitor : IDisposable
         if (_controller.IsActive) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Showcase is running"); return; }
         if (_controller.IsSessionLocked) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Windows is locked"); return; }
         if (!_settings.AutoLockEnabled) { _pill.Hide(); SetInterval(SlowIntervalMs); SetStatus("Auto-start is off"); return; }
-        if (PausedByUser) { _pill.Hide(); SetInterval(SlowIntervalMs); SetStatus("Auto-start paused from the tray"); return; }
 
         long now = Environment.TickCount64;
         if (_pausedUntilTick > now)

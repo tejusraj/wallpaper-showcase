@@ -18,12 +18,18 @@ public sealed class DaemonApp : ApplicationContext
     private readonly AppIpc.StatusPublisher _statusPub;
     private readonly EventWaitHandle _openEv;
     private readonly EventWaitHandle _reloadEv;
+    private readonly EventWaitHandle _suspendHotkeysEv;
+    private readonly EventWaitHandle _suspendedAckEv;
+    private readonly EventWaitHandle _resumeHotkeysEv;
     private readonly EventWaitHandle _startEv;
     private readonly EventWaitHandle _quitEv;
     private readonly RegisteredWaitHandle _openReg;
     private readonly RegisteredWaitHandle _reloadReg;
+    private readonly RegisteredWaitHandle _suspendHotkeysReg;
+    private readonly RegisteredWaitHandle _resumeHotkeysReg;
     private readonly RegisteredWaitHandle _startReg;
     private readonly RegisteredWaitHandle _quitReg;
+    private bool _hotkeysSuspended;
     private readonly HotkeyHost _hotkeys;
     private readonly TrayIcon _tray;
 
@@ -32,6 +38,7 @@ public sealed class DaemonApp : ApplicationContext
     private bool _startingSoon;
     private string? _notifiedUpdateTag;
     private readonly System.Windows.Forms.Timer _updateTimer;
+    private readonly System.Windows.Forms.Timer _trimTimer;
 
     public AppSettings Settings { get; private set; }
     public ShowcaseController Controller { get; }
@@ -95,11 +102,16 @@ public sealed class DaemonApp : ApplicationContext
 
         _openEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.OpenSettingsEvent);
         _reloadEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.ReloadSettingsEvent);
+        _suspendHotkeysEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.SuspendHotkeysEvent);
+        _suspendedAckEv = new EventWaitHandle(false, EventResetMode.ManualReset, AppIpc.HotkeysSuspendedAckEvent);
+        _resumeHotkeysEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.ResumeHotkeysEvent);
         _startEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.StartNowEvent);
         _quitEv = new EventWaitHandle(false, EventResetMode.AutoReset, AppIpc.QuitDaemonEvent);
 
         _openReg = ThreadPool.RegisterWaitForSingleObject(_openEv, (_, _) => _ui.Post(_ => OpenSettings(), null), null, Timeout.Infinite, false);
         _reloadReg = ThreadPool.RegisterWaitForSingleObject(_reloadEv, (_, _) => _ui.Post(_ => ReloadSettings(), null), null, Timeout.Infinite, false);
+        _suspendHotkeysReg = ThreadPool.RegisterWaitForSingleObject(_suspendHotkeysEv, (_, _) => _ui.Post(_ => SuspendHotkeys(), null), null, Timeout.Infinite, false);
+        _resumeHotkeysReg = ThreadPool.RegisterWaitForSingleObject(_resumeHotkeysEv, (_, _) => _ui.Post(_ => ResumeHotkeys(), null), null, Timeout.Infinite, false);
         _startReg = ThreadPool.RegisterWaitForSingleObject(_startEv, (_, _) => _ui.Post(_ => StartShowcaseSoon(), null), null, Timeout.Infinite, false);
         _quitReg = ThreadPool.RegisterWaitForSingleObject(_quitEv, (_, _) => _ui.Post(_ => ExitApp(), null), null, Timeout.Infinite, false);
 
@@ -110,6 +122,13 @@ public sealed class DaemonApp : ApplicationContext
             OpenSettings();
 
         Task.Run(StartupManager.RefreshIfEnabled);
+
+        _trimTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        _trimTimer.Tick += (_, _) =>
+        {
+            _trimTimer.Stop();
+            if (!Controller.IsActive) MemoryTrimmer.Trim();
+        };
         ScheduleMemoryTrim(1500);
 
         // Quietly check GitHub for updates 45s after launch, then once every 24 hours.
@@ -173,6 +192,9 @@ public sealed class DaemonApp : ApplicationContext
 
     private void OnSettingsClosed()
     {
+        // Crash-safe guarantee: always restore global hotkeys whenever Settings exits.
+        if (_hotkeysSuspended) ResumeHotkeys();
+
         if (!_trayHintShown && !Controller.IsActive)
         {
             _trayHintShown = true;
@@ -182,12 +204,25 @@ public sealed class DaemonApp : ApplicationContext
         ScheduleMemoryTrim(400);
     }
 
+    private void SuspendHotkeys()
+    {
+        _hotkeysSuspended = true;
+        _hotkeys.Unregister();
+        try { _suspendedAckEv.Set(); } catch { }
+    }
+
+    private void ResumeHotkeys()
+    {
+        _hotkeysSuspended = false;
+        ApplyShowcaseHotkey();
+    }
+
     private void ReloadSettings()
     {
         Settings = AppSettings.Load();
         Controller.UpdateSettings(Settings);
         Idle.UpdateSettings(Settings);
-        ApplyShowcaseHotkey();
+        if (!_hotkeysSuspended) ApplyShowcaseHotkey();
         _tray.Refresh();
     }
 
@@ -206,10 +241,18 @@ public sealed class DaemonApp : ApplicationContext
         _trayHintShown = true;
         Idle.HidePill();
 
-        // Signal our own Settings UI process to close cleanly if open.
+        bool settingsOpen = AppIpc.IsSettingsWindowOpen();
+        if (!settingsOpen)
+        {
+            _startingSoon = false;
+            Controller.Start();
+            return;
+        }
+
+        // Signal our own Settings UI process to close cleanly before fading in.
         AppIpc.Signal(AppIpc.CloseSettingsEvent);
 
-        var t = new System.Windows.Forms.Timer { Interval = 320 };
+        var t = new System.Windows.Forms.Timer { Interval = 110 };
         t.Tick += (_, _) =>
         {
             t.Stop();
@@ -222,14 +265,9 @@ public sealed class DaemonApp : ApplicationContext
 
     public void ScheduleMemoryTrim(int delayMs = 400)
     {
-        var t = new System.Windows.Forms.Timer { Interval = delayMs };
-        t.Tick += (_, _) =>
-        {
-            t.Stop();
-            t.Dispose();
-            if (!Controller.IsActive) MemoryTrimmer.Trim();
-        };
-        t.Start();
+        _trimTimer.Stop();
+        _trimTimer.Interval = Math.Max(50, delayMs);
+        _trimTimer.Start();
     }
 
     public void ExitApp()
@@ -245,14 +283,20 @@ public sealed class DaemonApp : ApplicationContext
         {
             try { _openReg.Unregister(null); } catch { }
             try { _reloadReg.Unregister(null); } catch { }
+            try { _suspendHotkeysReg.Unregister(null); } catch { }
+            try { _resumeHotkeysReg.Unregister(null); } catch { }
             try { _startReg.Unregister(null); } catch { }
             try { _quitReg.Unregister(null); } catch { }
             try { _openEv.Dispose(); } catch { }
             try { _reloadEv.Dispose(); } catch { }
+            try { _suspendHotkeysEv.Dispose(); } catch { }
+            try { _suspendedAckEv.Dispose(); } catch { }
+            try { _resumeHotkeysEv.Dispose(); } catch { }
             try { _startEv.Dispose(); } catch { }
             try { _quitEv.Dispose(); } catch { }
             try { _settingsProc?.Dispose(); } catch { }
             try { _updateTimer.Stop(); _updateTimer.Dispose(); } catch { }
+            try { _trimTimer.Stop(); _trimTimer.Dispose(); } catch { }
             try { Idle.Dispose(); } catch { }
             try { Controller.EmergencyStop(); } catch { }
             try { _hotkeys.Dispose(); } catch { }

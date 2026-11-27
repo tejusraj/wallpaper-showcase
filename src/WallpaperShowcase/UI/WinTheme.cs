@@ -70,6 +70,27 @@ public static class WinTheme
         catch { }
     }
 
+    /// <summary>Applies seamless charcoal dark Windows 11 titlebar (#16181B), border (#343940), and rounded corners.</summary>
+    public static void ApplyDarkAppChrome(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            int dark = 1;
+            Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+            int round = Native.DWMWCP_ROUND;
+            Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+            // COLORREF is 0x00BBGGRR: #181A1D -> 0x001D1A18, #2B2F36 -> 0x00362F2B, #F1F3F5 -> 0x00F5F3F1
+            int caption = 0x001D1A18;
+            int border = 0x00362F2B;
+            int text = 0x00F5F3F1;
+            Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
+            Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_BORDER_COLOR, ref border, sizeof(int));
+            Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_TEXT_COLOR, ref text, sizeof(int));
+        }
+        catch { }
+    }
+
     /// <summary>Lightens (amount &gt; 0) or darkens (amount &lt; 0) a colour.</summary>
     public static Color Shade(Color c, double amount)
     {
@@ -77,5 +98,16 @@ public static class WinTheme
             ? (int)(ch + (255 - ch) * amount)
             : (int)(ch * (1 + amount));
         return Color.FromArgb(c.A, Math.Clamp(Mix(c.R), 0, 255), Math.Clamp(Mix(c.G), 0, 255), Math.Clamp(Mix(c.B), 0, 255));
+    }
+
+    /// <summary>Computes WCAG 2.1 relative luminance (0..1) to guarantee AA contrast on dynamic accent buttons.</summary>
+    public static double RelativeLuminance(Color c)
+    {
+        static double Lin(byte v)
+        {
+            double s = v / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Lin(c.R) + 0.7152 * Lin(c.G) + 0.0722 * Lin(c.B);
     }
 }

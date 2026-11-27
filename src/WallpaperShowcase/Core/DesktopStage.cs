@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using WallpaperShowcase.Interop;
@@ -36,6 +35,7 @@ public sealed class DesktopStage
     private readonly List<IntPtr> _minimized = new();
     private readonly HashSet<IntPtr> _minimizedSet = new();
     private readonly Dictionary<uint, bool> _pidIgnored = new();
+    private readonly StringBuilder _pathBuf = new(512);
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private IntPtr _previousForeground;
     private IntPtr _hiddenIcons;
@@ -204,11 +204,32 @@ public sealed class DesktopStage
         if (pid == _ownPid) return false;
         if (!_pidIgnored.TryGetValue(pid, out bool ignored))
         {
-            try { ignored = IgnoredProcesses.Contains(Process.GetProcessById((int)pid).ProcessName); }
-            catch { ignored = false; }
+            ignored = IsProcessIgnored(pid);
             _pidIgnored[pid] = ignored;
         }
         return !ignored;
+    }
+
+    private bool IsProcessIgnored(uint pid)
+    {
+        IntPtr h = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return false;
+        try
+        {
+            _pathBuf.Clear();
+            uint cap = (uint)_pathBuf.Capacity;
+            if (!Native.QueryFullProcessImageName(h, 0, _pathBuf, ref cap) || cap == 0) return false;
+            string name = Path.GetFileNameWithoutExtension(_pathBuf.ToString());
+            return IgnoredProcesses.Contains(name);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            Native.CloseHandle(h);
+        }
     }
 
     private static void FocusDesktop()
@@ -316,6 +337,4 @@ public sealed class DesktopStage
     {
         try { File.Delete(MarkerPath); } catch { }
     }
-
-    public bool CursorsHidden => _cursorsHidden;
 }

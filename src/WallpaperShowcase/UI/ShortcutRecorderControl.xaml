@@ -1,0 +1,97 @@
+<UserControl x:Class="WallpaperShowcase.UI.ShortcutRecorderControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="clr-namespace:WallpaperShowcase.Core">
+    <StackPanel Margin="20,15,20,11">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Row Icon (aligned cleanly with section header) -->
+            <ContentControl x:Name="RowIcon" Grid.Column="0" Style="{StaticResource LucideIcon}"
+                            VerticalAlignment="Top" Margin="0,2,14,0"/>
+
+            <!-- Row Title, Description & Optional Non-Default Hint -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,18,0">
+                <TextBlock x:Name="RowTitle" Style="{StaticResource SettingTitle}"/>
+                <TextBlock x:Name="RowDescription" Style="{StaticResource SettingDesc}"/>
+                <TextBlock x:Name="DefaultHintText" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}"
+                           Margin="0,3,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+
+            <!-- Right Area: Idle (Clickable Chips + Change + Conditional Reset) OR Recording Box -->
+            <Grid Grid.Column="2" VerticalAlignment="Center" MinHeight="44">
+                <!-- IDLE STATE -->
+                <StackPanel x:Name="IdlePanel" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid>
+                        <Border x:Name="ChipAreaBorder" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="7" Padding="7,5" Cursor="Hand"
+                                MouseEnter="ChipArea_MouseEnter" MouseLeave="ChipArea_MouseLeave"
+                                MouseLeftButtonUp="ChipArea_Click">
+                            <StackPanel x:Name="IdleKeycaps" Orientation="Horizontal" VerticalAlignment="Center"/>
+                        </Border>
+                        <!-- Brief green commit flash overlay -->
+                        <Border x:Name="CommitFlashOverlay" Background="#2835BD78"
+                                BorderBrush="{StaticResource Brush.Success}" BorderThickness="1.2"
+                                CornerRadius="7" Opacity="0" IsHitTestVisible="False"/>
+                    </Grid>
+
+                    <Button x:Name="ChangeBtn" Content="Change" Style="{StaticResource SecondaryButton}"
+                            Height="32" Padding="13,0" Margin="10,0,0,0" Click="Change_Click"/>
+
+                    <Button x:Name="ResetBtn" Content="Reset" Style="{StaticResource SubtleButton}"
+                            Height="32" Padding="10,0" Margin="6,0,0,0" Visibility="Collapsed"
+                            Click="Reset_Click"/>
+                </StackPanel>
+
+                <!-- RECORDING STATE -->
+                <Border x:Name="RecordingBox" Visibility="Collapsed" Focusable="True"
+                        FocusVisualStyle="{x:Null}"
+                        AutomationProperties.Name="{x:Static core:Strings.ShortcutRecordingAccessibleName}"
+                        Background="{DynamicResource Brush.AccentSubtle}"
+                        BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1.5"
+                        CornerRadius="8" Padding="12,8" MinWidth="285">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="RecordingPlaceholder"
+                                       Text="{x:Static core:Strings.ShortcutRecordingPlaceholder}"
+                                       FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Accent}"/>
+                            <StackPanel x:Name="LiveKeycapsPanel" Orientation="Horizontal"
+                                        VerticalAlignment="Center" Visibility="Collapsed"/>
+                            <TextBlock Text="{x:Static core:Strings.ShortcutRecordingHelper}"
+                                       FontSize="11" Foreground="{StaticResource Brush.TextSecondary}"
+                                       Margin="0,3,0,0"/>
+                        </StackPanel>
+
+                        <Button x:Name="CancelBtn" Grid.Column="1" Content="Cancel"
+                                Style="{StaticResource SubtleButton}" Height="28" Padding="10,0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Cancel shortcut recording"
+                                Click="Cancel_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Reserved-height inline feedback row (150ms fade, zero layout jump) -->
+        <Grid x:Name="FeedbackRow" Margin="30,6,0,0" Height="18" Opacity="0" IsHitTestVisible="False">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <ContentControl x:Name="FeedbackIcon" Grid.Column="0" Style="{StaticResource LucideIcon}"
+                            Width="13.5" Height="13.5" Margin="0,0,6,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="FeedbackText" Grid.Column="1" FontSize="12"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+    </StackPanel>
+</UserControl>

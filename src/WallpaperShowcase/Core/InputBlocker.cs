@@ -7,7 +7,7 @@ using WallpaperShowcase.Interop;
 namespace WallpaperShowcase.Core;
 
 /// <summary>A key press captured while the input lock is active.</summary>
-public readonly record struct CapturedKey(int VirtualKey, bool Ctrl, bool Alt, bool Shift, char? Character);
+public readonly record struct CapturedKey(int VirtualKey, bool Ctrl, bool Alt, bool Shift, bool Win, char? Character);
 
 /// <summary>
 /// Low-level keyboard and mouse hooks on a dedicated high-priority thread with its own message loop,
@@ -54,8 +54,6 @@ public sealed class InputBlocker : IDisposable
         _kbProc = KeyboardProc;
         _mouseProc = MouseProc;
     }
-
-    public bool IsRunning => _thread != null;
 
     /// <summary>True from the moment Windows Hello is requested until it closes.</summary>
     public bool HelloMode
@@ -116,7 +114,11 @@ public sealed class InputBlocker : IDisposable
         _threadId = 0;
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _started.Dispose();
+    }
 
     private void ClearModifierFlags()
     {
@@ -257,7 +259,7 @@ public sealed class InputBlocker : IDisposable
 
             char? ch = null;
             if (!ctrl || alt) ch = Translate(vk, info.scanCode, ctrl, alt, shift);
-            try { _onKey(new CapturedKey(vk, ctrl, alt, shift, ch)); } catch { }
+            try { _onKey(new CapturedKey(vk, ctrl, alt, shift, win, ch)); } catch { }
         }
         return (IntPtr)1;
     }

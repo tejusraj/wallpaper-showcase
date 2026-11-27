@@ -8,7 +8,7 @@ When you go idle (or hit your shortcut), it hides your open windows, desktop ico
 
 ## Download & Install
 
-1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.1.0.exe`**.
+1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.2.0.exe`**.
 2. Run the installer *(if Windows SmartScreen shows "Windows protected your PC" because the app is open-source and unsigned, click **More info → Run anyway**)*.
 3. Pick any drive or folder you want, choose Desktop/Startup shortcuts, and click **Install**.
 4. Open **Wallpaper Showcase**, set your unlock password, and click **Close to tray**.
@@ -52,7 +52,7 @@ In **Wallpaper Engine › Settings › Performance**, set **Other application fo
 You'll need the **.NET 10 SDK** (and **Inno Setup 6** if you also want the setup installer):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.2.0
 ```
 
 Your setup installer and portable `.exe` will end up in the `release\` folder.

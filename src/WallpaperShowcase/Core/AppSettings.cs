@@ -6,6 +6,8 @@ using System.Text.Json;
 
 namespace WallpaperShowcase.Core;
 
+public sealed record PasswordSnapshot(string Hash, string Salt, int Iterations);
+
 public sealed class AppSettings
 {
     public string? PasswordHash { get; set; }
@@ -27,16 +29,28 @@ public sealed class AppSettings
     public int BatteryGuardPercent { get; set; } = 20;
     public bool KeepAwakeOnlyWhenPluggedIn { get; set; } = false;
 
-    // Appearance & transitions
+    // Appearance & transitions (new clock keys default to the exact existing v1.2.0 look)
     public string FadeSpeed { get; set; } = "Smooth"; // Instant | Smooth | Cinematic
     public bool ShowAmbientClock { get; set; } = false;
     public string ClockCorner { get; set; } = "BottomLeft"; // TopLeft | TopRight | BottomLeft | BottomRight
     public bool ClockUse24Hour { get; set; } = false;
+    public string ClockSize { get; set; } = "Medium"; // Small | Medium | Large
+    public int ClockOpacity { get; set; } = 92; // 30..100
+    public bool ClockShowSeconds { get; set; } = false;
+    public string ClockFont { get; set; } = "Segoe UI Variable Display";
+
+    // General & onboarding
+    public bool CloseToTrayOnClose { get; set; } = true;
+    public bool ChecklistDismissed { get; set; } = false;
+    public bool UnlockTested { get; set; } = false;
 
     public int MaxAttempts { get; set; } = 5;
 
-    public Hotkey HelloHotkey { get; set; } = new(ctrl: true, alt: false, shift: true, key: 0x7B); // Ctrl+Shift+F12
-    public Hotkey ShowcaseHotkey { get; set; } = new(ctrl: true, alt: true, shift: false, key: 0x57); // Ctrl+Alt+W
+    public static Hotkey DefaultShowcaseHotkey => new(ctrl: true, alt: true, shift: false, key: 0x57); // Ctrl+Alt+W
+    public static Hotkey DefaultHelloHotkey => new(ctrl: true, alt: false, shift: true, key: 0x7B);    // Ctrl+Shift+F12
+
+    public Hotkey HelloHotkey { get; set; } = DefaultHelloHotkey;
+    public Hotkey ShowcaseHotkey { get; set; } = DefaultShowcaseHotkey;
 
     public bool HasPassword => !string.IsNullOrEmpty(PasswordHash) && !string.IsNullOrEmpty(PasswordSalt);
 
@@ -47,6 +61,22 @@ public sealed class AppSettings
         var salt = RandomNumberGenerator.GetBytes(16);
         PasswordSalt = Convert.ToBase64String(salt);
         PasswordHash = Convert.ToBase64String(Derive(password, salt, PasswordIterations));
+    }
+
+    public PasswordSnapshot? CapturePasswordSnapshot()
+        => HasPassword ? new PasswordSnapshot(PasswordHash!, PasswordSalt!, PasswordIterations) : null;
+
+    public void ClearPassword()
+    {
+        PasswordHash = null;
+        PasswordSalt = null;
+    }
+
+    public void RestorePasswordSnapshot(PasswordSnapshot snapshot)
+    {
+        PasswordHash = snapshot.Hash;
+        PasswordSalt = snapshot.Salt;
+        PasswordIterations = Math.Max(10_000, snapshot.Iterations);
     }
 
     public bool VerifyPassword(string password)
@@ -86,7 +116,11 @@ public sealed class AppSettings
                 var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions);
                 if (s != null)
                 {
-                    s.Normalize();
+                    bool migrated = s.Normalize();
+                    if (migrated)
+                    {
+                        try { s.Save(); } catch { }
+                    }
                     return s;
                 }
             }
@@ -103,15 +137,43 @@ public sealed class AppSettings
         File.Move(tmp, FilePath, overwrite: true);
     }
 
-    private void Normalize()
+    /// <summary>
+    /// Normalizes bounds and migrates exact legacy default shortcuts (Ctrl+Space / Alt+Space)
+    /// to Ctrl+Alt+W (showcase) and Ctrl+Shift+F12 (Hello unlock), leaving custom shortcuts untouched.
+    /// Returns true if a migration changed saved values.
+    /// </summary>
+    public bool Normalize()
     {
+        bool migrated = false;
         IdleMinutes = Math.Clamp(IdleMinutes, 1, 240);
         MaxAttempts = Math.Clamp(MaxAttempts, 1, 50);
         BatteryGuardPercent = Math.Clamp(BatteryGuardPercent, 5, 80);
+        ClockOpacity = Math.Clamp(ClockOpacity, 30, 100);
         if (FadeSpeed is not ("Instant" or "Smooth" or "Cinematic")) FadeSpeed = "Smooth";
         if (ClockCorner is not ("TopLeft" or "TopRight" or "BottomLeft" or "BottomRight")) ClockCorner = "BottomLeft";
-        HelloHotkey ??= new(true, false, true, 0x7B);
-        ShowcaseHotkey ??= new(true, true, false, 0x57);
+        if (ClockSize is not ("Small" or "Medium" or "Large")) ClockSize = "Medium";
+        if (ClockFont is not ("Segoe UI Variable Display" or "Segoe UI Light" or "Cascadia Mono" or "Georgia"))
+            ClockFont = "Segoe UI Variable Display";
+
+        HelloHotkey ??= DefaultHelloHotkey;
+        ShowcaseHotkey ??= DefaultShowcaseHotkey;
+
+        if (IsLegacyDefaultShortcut(ShowcaseHotkey))
+        {
+            ShowcaseHotkey = DefaultShowcaseHotkey;
+            migrated = true;
+        }
+        if (IsLegacyDefaultShortcut(HelloHotkey))
+        {
+            HelloHotkey = DefaultHelloHotkey;
+            migrated = true;
+        }
+
         if (PasswordIterations < 10_000) PasswordIterations = 210_000;
+        return migrated;
     }
+
+    private static bool IsLegacyDefaultShortcut(Hotkey hk) =>
+        hk.Matches(ShortcutValidator.VK_SPACE, ctrl: true, alt: false, shift: false, win: false) ||
+        hk.Matches(ShortcutValidator.VK_SPACE, ctrl: false, alt: true, shift: false, win: false);
 }

@@ -187,7 +187,13 @@ public sealed class ShowcaseController
         if (!IsActive) return;
 
         if (_settings.ShowAmbientClock)
-            _clock.Show(_settings.ClockCorner, _settings.ClockUse24Hour);
+            _clock.Show(
+                _settings.ClockCorner,
+                _settings.ClockUse24Hour,
+                _settings.ClockSize,
+                _settings.ClockOpacity,
+                _settings.ClockShowSeconds,
+                _settings.ClockFont);
 
         _watch.Start();
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -253,7 +259,7 @@ public sealed class ShowcaseController
         try { SystemEvents.DisplaySettingsChanged -= _displayHandler; } catch { }
         try { SystemEvents.PowerModeChanged -= _powerHandler; } catch { }
         try { _watch.Stop(); _watch.Dispose(); } catch { }
-        try { _blocker.Stop(); } catch { }
+        try { _blocker.Dispose(); } catch { }
         try { _clock.Dispose(); } catch { }
         try { if (IsActive) _stage.Exit(); else Native.ClipCursor(IntPtr.Zero); } catch { }
         try { _notifications.Restore(); } catch { }
@@ -268,7 +274,7 @@ public sealed class ShowcaseController
     {
         if (!IsActive || _helloActive || _lockRequested) return;
 
-        if (_settings.HelloHotkey.Matches(k.VirtualKey, k.Ctrl, k.Alt, k.Shift))
+        if (_settings.HelloHotkey.Matches(k.VirtualKey, k.Ctrl, k.Alt, k.Shift, k.Win))
         {
             _buffer.Clear();
             _ = RunHelloAsync();
@@ -317,6 +323,10 @@ public sealed class ShowcaseController
                 {
                     _attempts = 0;
                     RequestWindowsLock("too many wrong passwords");
+                }
+                else
+                {
+                    WrongPasswordPulse.ShowBrief();
                 }
             }, null);
         });

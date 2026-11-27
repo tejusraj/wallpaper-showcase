@@ -15,15 +15,17 @@ public static class PowerCheck
     private static readonly Guid StandbyIdle = new("29f6c1db-86da-48c5-9fdb-f2b67b1f44da");
     private static readonly Guid HibernateIdle = new("9d7815a6-7ee4-497e-8888-515a05f02364");
 
-    public static List<string> GetWarnings(int idleMinutes)
+    public static (bool Checked, List<string> Warnings) RunDiagnostic(int idleMinutes)
     {
         var warnings = new List<string>();
         int idleSeconds = idleMinutes * 60;
+        bool schemeChecked = false;
 
         try
         {
             if (Native.PowerGetActiveScheme(IntPtr.Zero, out var ptr) == 0)
             {
+                schemeChecked = true;
                 var scheme = Marshal.PtrToStructure<Guid>(ptr);
                 Native.LocalFree(ptr);
                 Check(warnings, scheme, SubVideo, VideoIdle, "Screen turns off", idleSeconds);
@@ -59,7 +61,7 @@ public static class PowerCheck
         }
         catch { }
 
-        return warnings;
+        return (schemeChecked, warnings);
     }
 
     private static void Check(List<string> warnings, Guid scheme, Guid sub, Guid setting, string what, int idleSeconds)

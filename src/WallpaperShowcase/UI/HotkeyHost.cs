@@ -27,9 +27,15 @@ public sealed class HotkeyHost : NativeWindow, IDisposable
 
     public bool Register(Hotkey hotkey)
     {
-        if (_registered) Native.UnregisterHotKey(Handle, HotkeyId);
+        Unregister();
         _registered = hotkey.IsValid && Native.RegisterHotKey(Handle, HotkeyId, hotkey.NativeModifiers, (uint)hotkey.Key);
         return _registered;
+    }
+
+    public void Unregister()
+    {
+        if (_registered && Handle != IntPtr.Zero) Native.UnregisterHotKey(Handle, HotkeyId);
+        _registered = false;
     }
 
     protected override void WndProc(ref Message m)

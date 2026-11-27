@@ -17,6 +17,9 @@ public static class AppIpc
     public const string ActivateSettingsEvent = @"Local\WallpaperShowcase.ActivateSettings.v2";
     public const string CloseSettingsEvent = @"Local\WallpaperShowcase.CloseSettings.v2";
     public const string ReloadSettingsEvent = @"Local\WallpaperShowcase.ReloadSettings.v2";
+    public const string SuspendHotkeysEvent = @"Local\WallpaperShowcase.SuspendHotkeys.v2";
+    public const string HotkeysSuspendedAckEvent = @"Local\WallpaperShowcase.HotkeysSuspendedAck.v2";
+    public const string ResumeHotkeysEvent = @"Local\WallpaperShowcase.ResumeHotkeys.v2";
     public const string StartNowEvent = @"Local\WallpaperShowcase.StartNow.v2";
     public const string QuitDaemonEvent = @"Local\WallpaperShowcase.QuitDaemon.v2";
     public const string StatusMapName = @"Local\WallpaperShowcase.LiveStatus.v2";
@@ -28,6 +31,24 @@ public static class AppIpc
         {
             using var ev = EventWaitHandle.OpenExisting(eventName);
             ev.Set();
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Asks the background tray daemon to unregister its global showcase hotkey and waits
+    /// briefly for acknowledgement so pressing the current combo while recording never triggers showcase
+    /// and probing OS hotkey availability never self-collides.
+    /// </summary>
+    public static void SuspendDaemonHotkeysAndWait(int timeoutMs = 200)
+    {
+        try
+        {
+            using var ack = EventWaitHandle.OpenExisting(HotkeysSuspendedAckEvent);
+            ack.Reset();
+            using var req = EventWaitHandle.OpenExisting(SuspendHotkeysEvent);
+            req.Set();
+            ack.WaitOne(timeoutMs);
         }
         catch { }
     }
@@ -45,21 +66,39 @@ public static class AppIpc
         }
     }
 
-    public static string ReadLiveStatus()
+    public sealed class StatusReader : IDisposable
     {
-        try
+        private MemoryMappedFile? _mmf;
+        private MemoryMappedViewAccessor? _acc;
+        private readonly byte[] _buf = new byte[StatusMapBytes - 4];
+
+        public string Read()
         {
-            using var mmf = MemoryMappedFile.OpenExisting(StatusMapName, MemoryMappedFileRights.Read);
-            using var acc = mmf.CreateViewAccessor(0, StatusMapBytes, MemoryMappedFileAccess.Read);
-            int len = acc.ReadInt32(0);
-            if (len <= 0 || len > StatusMapBytes - 4) return "";
-            var buf = new byte[len];
-            acc.ReadArray(4, buf, 0, len);
-            return Encoding.UTF8.GetString(buf);
+            try
+            {
+                if (_acc == null)
+                {
+                    _mmf = MemoryMappedFile.OpenExisting(StatusMapName, MemoryMappedFileRights.Read);
+                    _acc = _mmf.CreateViewAccessor(0, StatusMapBytes, MemoryMappedFileAccess.Read);
+                }
+                int len = _acc.ReadInt32(0);
+                if (len <= 0 || len > _buf.Length) return "";
+                _acc.ReadArray(4, _buf, 0, len);
+                return Encoding.UTF8.GetString(_buf, 0, len);
+            }
+            catch
+            {
+                Dispose();
+                return "";
+            }
         }
-        catch
+
+        public void Dispose()
         {
-            return "";
+            try { _acc?.Dispose(); } catch { }
+            try { _mmf?.Dispose(); } catch { }
+            _acc = null;
+            _mmf = null;
         }
     }
 

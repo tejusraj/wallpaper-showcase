@@ -17,8 +17,11 @@ public static class TransitionVeil
     public static async Task RunAsync(Action swapAction, int fadeInMs = 140, int fadeOutMs = 220)
     {
         VeilForm? veil = null;
+        bool swapped = false;
+        bool hiRes = false;
         try
         {
+            hiRes = Native.timeBeginPeriod(1) == 0;
             var bounds = SystemInformation.VirtualScreen;
             veil = new VeilForm(bounds);
             veil.Show();
@@ -27,20 +30,25 @@ public static class TransitionVeil
 
             await AnimateAlphaAsync(hwnd, 0, 255, fadeInMs, easeOut: true);
 
+            swapped = true;
             swapAction();
 
             // Allow DWM one composition tick to present the new desktop behind the opaque veil.
-            await Task.Delay(25);
+            await Task.Delay(20);
 
             await AnimateAlphaAsync(hwnd, 255, 0, fadeOutMs, easeOut: false);
         }
         catch
         {
-            try { swapAction(); } catch { }
+            if (!swapped)
+            {
+                try { swapAction(); } catch { }
+            }
         }
         finally
         {
             try { veil?.Close(); veil?.Dispose(); } catch { }
+            if (hiRes) { try { Native.timeEndPeriod(1); } catch { } }
         }
     }
 
@@ -54,7 +62,7 @@ public static class TransitionVeil
 
         var tcs = new TaskCompletionSource<bool>();
         var sw = Stopwatch.StartNew();
-        var timer = new System.Windows.Forms.Timer { Interval = 8 };
+        var timer = new System.Windows.Forms.Timer { Interval = 6 };
         timer.Tick += (_, _) =>
         {
             double t = Math.Clamp(sw.Elapsed.TotalMilliseconds / durationMs, 0.0, 1.0);

@@ -47,7 +47,7 @@ public sealed class TrayIcon : IDisposable
         if (string.IsNullOrEmpty(state))
         {
             if (!_app.Settings.HasPassword) state = "Set a password to enable";
-            else if (_app.Idle.PausedByUser || !_app.Settings.AutoLockEnabled) state = "Auto-start off";
+            else if (!_app.Settings.AutoLockEnabled) state = "Auto-start off";
             else state = $"Auto-starts after {_app.Settings.IdleMinutes} min idle";
         }
         var text = "Wallpaper Showcase\n" + state;
@@ -90,12 +90,12 @@ public sealed class TrayIcon : IDisposable
             return item;
         }
 
-        menu.Items.Add(MakeItem("Start showcase now", () => _app.StartShowcaseSoon(),
+        menu.Items.Add(MakeItem("Start showcase", () => _app.StartShowcaseSoon(),
             enabled: _app.Settings.HasPassword, bold: true, shortcut: _app.Settings.ShowcaseHotkey.ToString()));
         menu.Items.Add(new ToolStripSeparator());
 
         bool autoEnabled = _app.Settings.AutoLockEnabled && _app.Settings.HasPassword;
-        bool currentlyPaused = _app.Idle.PausedByUser || _app.Idle.IsTimedPauseActive;
+        bool currentlyPaused = _app.Idle.IsTimedPauseActive;
 
         if (currentlyPaused)
         {
@@ -106,20 +106,21 @@ public sealed class TrayIcon : IDisposable
         }
         else
         {
-            menu.Items.Add(MakeItem("Pause for 30 minutes", () => { _app.Idle.PauseFor(TimeSpan.FromMinutes(30)); Refresh(); }, enabled: autoEnabled));
             menu.Items.Add(MakeItem("Pause for 1 hour", () => { _app.Idle.PauseFor(TimeSpan.FromHours(1)); Refresh(); }, enabled: autoEnabled));
-            menu.Items.Add(MakeItem("Pause until resumed", () => { _app.Idle.PausedByUser = true; Refresh(); }, enabled: autoEnabled));
         }
 
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(MakeItem("Settings…", () => _app.OpenSettings()));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(MakeItem("Exit", () => _app.ExitApp()));
+        menu.Items.Add(MakeItem("Open settings", () => _app.OpenSettings()));
+        menu.Items.Add(MakeItem("Quit", () => _app.ExitApp()));
 
         menu.Closed += (_, _) =>
         {
-            menu.Dispose();
-            _app.ScheduleMemoryTrim(400);
+            // Defer Dispose so any pending menu item Click finishes before tearing down the handle.
+            menu.BeginInvoke(() =>
+            {
+                menu.Dispose();
+                _app.ScheduleMemoryTrim(400);
+            });
         };
 
         // Ensure menu dismisses cleanly when clicking outside.

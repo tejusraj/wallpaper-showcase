@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
 using WallpaperShowcase.Core;
 using WallpaperShowcase.UI;
 
@@ -14,11 +13,9 @@ namespace WallpaperShowcase;
 /// </summary>
 public partial class App : Application
 {
-    static App()
-    {
-        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-    }
-
+    // Hardware GPU acceleration is enabled for this short-lived `--settings` process
+    // for 60-144 Hz smooth scrolling & animations; exiting releases 100% of WPF/GPU memory
+    // while the separate zero-WPF tray daemon stays at ~4 MB RAM.
     private Mutex? _uiMutex;
     private EventWaitHandle? _activateEv;
     private EventWaitHandle? _closeEv;

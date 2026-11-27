@@ -10,9 +10,7 @@ internal static class Native
     public const int WH_KEYBOARD_LL = 13;
     public const int WH_MOUSE_LL = 14;
     public const int WM_KEYDOWN = 0x0100;
-    public const int WM_KEYUP = 0x0101;
     public const int WM_SYSKEYDOWN = 0x0104;
-    public const int WM_SYSKEYUP = 0x0105;
     public const uint WM_QUIT = 0x0012;
     public const uint WM_TIMER = 0x0113;
     public const int WM_HOTKEY = 0x0312;
@@ -155,10 +153,7 @@ internal static class Native
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-    public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-    public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
+    public const int GWL_EXSTYLE = -20;
     public const long WS_EX_TRANSPARENT = 0x00000020L;
     public const long WS_EX_TOOLWINDOW = 0x00000080L;
     public const long WS_EX_LAYERED = 0x00080000L;
@@ -217,6 +212,9 @@ internal static class Native
     public const int DWMWA_CLOAKED = 14;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    public const int DWMWA_BORDER_COLOR = 34;
+    public const int DWMWA_CAPTION_COLOR = 35;
+    public const int DWMWA_TEXT_COLOR = 36;
     public const int DWMWCP_ROUND = 2;
 
     // ---- Cursor ------------------------------------------------------------
@@ -366,4 +364,11 @@ internal static class Native
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+    // ---- High-resolution multimedia timer (scoped strictly to brief fades) --
+    [DllImport("winmm.dll")]
+    public static extern uint timeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll")]
+    public static extern uint timeEndPeriod(uint uPeriod);
 }

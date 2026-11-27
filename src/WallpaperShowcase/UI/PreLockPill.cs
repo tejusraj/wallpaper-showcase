@@ -62,16 +62,15 @@ public sealed class PreLockPill : IDisposable
 
     private sealed class PillForm : Form
     {
-        private readonly bool _dark;
-        private readonly Color _bg;
-        private readonly Color _border;
-        private readonly Color _primaryText;
-        private readonly Color _secondaryText;
-        private readonly Color _ringTrack;
-        private readonly Color _ringAccent;
         private readonly Font _titleFont;
         private readonly Font _subFont;
         private readonly Font _secFont;
+        private readonly Pen _borderPen;
+        private readonly Pen _trackPen;
+        private readonly Pen _arcPen;
+        private readonly SolidBrush _primaryBrush;
+        private readonly SolidBrush _secondaryBrush;
+        private readonly StringFormat _centerFormat;
         private readonly System.Windows.Forms.Timer _animTimer;
         private readonly int _targetTop;
         private readonly int _slideOffset;
@@ -80,6 +79,7 @@ public sealed class PreLockPill : IDisposable
         private long _totalMs;
         private readonly Stopwatch _fadeSw = Stopwatch.StartNew();
         private bool _fadingOut;
+        private bool _hiResTimer;
         private byte _startAlpha = 242;
         private Action? _onClosed;
 
@@ -88,20 +88,20 @@ public sealed class PreLockPill : IDisposable
             _deadlineTick = deadlineTick;
             _totalMs = Math.Max(1, totalMs);
 
-            _dark = WinTheme.ShellIsDark;
+            bool dark = WinTheme.ShellIsDark;
             var accent = WinTheme.Accent;
-            _ringAccent = _dark ? WinTheme.Shade(accent, 0.35) : WinTheme.Shade(accent, -0.1);
-            _bg = _dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.FromArgb(0xF9, 0xF9, 0xF9);
-            _border = _dark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xDD, 0xDD, 0xDD);
-            _primaryText = _dark ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A);
-            _secondaryText = _dark ? Color.FromArgb(0xC8, 0xC8, 0xC8) : Color.FromArgb(0x5F, 0x5F, 0x5F);
-            _ringTrack = _dark ? Color.FromArgb(0x4A, 0x4A, 0x4A) : Color.FromArgb(0xDF, 0xDF, 0xDF);
+            var ringAccent = dark ? WinTheme.Shade(accent, 0.35) : WinTheme.Shade(accent, -0.1);
+            var bg = dark ? Color.FromArgb(0x2B, 0x2B, 0x2B) : Color.FromArgb(0xF9, 0xF9, 0xF9);
+            var border = dark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xDD, 0xDD, 0xDD);
+            var primaryText = dark ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A);
+            var secondaryText = dark ? Color.FromArgb(0xC8, 0xC8, 0xC8) : Color.FromArgb(0x5F, 0x5F, 0x5F);
+            var ringTrack = dark ? Color.FromArgb(0x4A, 0x4A, 0x4A) : Color.FromArgb(0xDF, 0xDF, 0xDF);
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
             DoubleBuffered = true;
-            BackColor = _bg;
+            BackColor = bg;
             StartPosition = FormStartPosition.Manual;
 
             float scale = DeviceDpi / 96f;
@@ -118,6 +118,14 @@ public sealed class PreLockPill : IDisposable
             _subFont = new Font("Segoe UI Variable Text", 8.75f, FontStyle.Regular, GraphicsUnit.Point);
             _secFont = new Font("Segoe UI Variable Text", 8.5f, FontStyle.Bold, GraphicsUnit.Point);
 
+            float stroke = 2.6f * scale;
+            _borderPen = new Pen(border, 1f);
+            _trackPen = new Pen(ringTrack, stroke);
+            _arcPen = new Pen(ringAccent, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            _primaryBrush = new SolidBrush(primaryText);
+            _secondaryBrush = new SolidBrush(secondaryText);
+            _centerFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
             _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
             _animTimer.Tick += OnTick;
         }
@@ -133,7 +141,19 @@ public sealed class PreLockPill : IDisposable
             _onClosed = onClosed;
             _fadingOut = true;
             _startAlpha = 242;
+            BeginHiRes();
+            _animTimer.Interval = 8;
             _fadeSw.Restart();
+        }
+
+        private void BeginHiRes()
+        {
+            if (!_hiResTimer && Native.timeBeginPeriod(1) == 0) _hiResTimer = true;
+        }
+
+        private void EndHiRes()
+        {
+            if (_hiResTimer) { _hiResTimer = false; try { Native.timeEndPeriod(1); } catch { } }
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -153,6 +173,8 @@ public sealed class PreLockPill : IDisposable
             base.OnHandleCreated(e);
             WinTheme.ApplyWindowChrome(Handle, useShellDark: true);
             Native.SetLayeredWindowAttributes(Handle, 0, 0, Native.LWA_ALPHA);
+            BeginHiRes();
+            _animTimer.Interval = 8;
             _fadeSw.Restart();
             _animTimer.Start();
         }
@@ -164,11 +186,21 @@ public sealed class PreLockPill : IDisposable
             if (!_fadingOut)
             {
                 double t = Math.Clamp(_fadeSw.Elapsed.TotalMilliseconds / 220.0, 0.0, 1.0);
-                double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
-                byte alpha = (byte)Math.Round(242 * eased);
-                Native.SetLayeredWindowAttributes(Handle, 0, alpha, Native.LWA_ALPHA);
-                int y = _targetTop + (int)Math.Round(_slideOffset * (1.0 - eased));
-                if (Top != y) Top = y;
+                if (t < 1.0)
+                {
+                    double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+                    byte alpha = (byte)Math.Round(242 * eased);
+                    Native.SetLayeredWindowAttributes(Handle, 0, alpha, Native.LWA_ALPHA);
+                    int y = _targetTop + (int)Math.Round(_slideOffset * (1.0 - eased));
+                    if (Top != y) Top = y;
+                }
+                else if (_animTimer.Interval != 33)
+                {
+                    Native.SetLayeredWindowAttributes(Handle, 0, 242, Native.LWA_ALPHA);
+                    if (Top != _targetTop) Top = _targetTop;
+                    EndHiRes();
+                    _animTimer.Interval = 33;
+                }
             }
             else
             {
@@ -199,54 +231,47 @@ public sealed class PreLockPill : IDisposable
             float scale = DeviceDpi / 96f;
 
             // Crisp 1 px subtle border matching Windows 11 flyouts
-            using (var borderPen = new Pen(_border, 1f))
-                g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+            g.DrawRectangle(_borderPen, 0, 0, Width - 1, Height - 1);
 
             // Progress ring
             float ringSize = 30f * scale;
             float ringX = 16f * scale;
             float ringY = (Height - ringSize) / 2f;
-            float stroke = 2.6f * scale;
 
-            using (var trackPen = new Pen(_ringTrack, stroke))
-                g.DrawEllipse(trackPen, ringX, ringY, ringSize, ringSize);
+            g.DrawEllipse(_trackPen, ringX, ringY, ringSize, ringSize);
 
             long remaining = Math.Max(0, _deadlineTick - Environment.TickCount64);
             float fraction = (float)Math.Clamp(remaining / (double)_totalMs, 0.0, 1.0);
             if (fraction > 0.002f)
-            {
-                using var arcPen = new Pen(_ringAccent, stroke)
-                {
-                    StartCap = LineCap.Round,
-                    EndCap = LineCap.Round,
-                };
-                g.DrawArc(arcPen, ringX, ringY, ringSize, ringSize, -90f, fraction * 360f);
-            }
+                g.DrawArc(_arcPen, ringX, ringY, ringSize, ringSize, -90f, fraction * 360f);
 
             int secs = Math.Max(0, (int)Math.Ceiling(remaining / 1000.0));
-            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            using (var secBrush = new SolidBrush(_primaryText))
-                g.DrawString(secs.ToString(), _secFont, secBrush, new RectangleF(ringX, ringY + 0.5f * scale, ringSize, ringSize), sf);
+            g.DrawString(secs.ToString(), _secFont, _primaryBrush, new RectangleF(ringX, ringY + 0.5f * scale, ringSize, ringSize), _centerFormat);
 
             // Title & subtitle
             float textX = ringX + ringSize + 14f * scale;
             float titleY = 14f * scale;
             float subY = 34f * scale;
-            using (var titleBrush = new SolidBrush(_primaryText))
-                g.DrawString("Showcase is about to start", _titleFont, titleBrush, textX, titleY);
-            using (var subBrush = new SolidBrush(_secondaryText))
-                g.DrawString("Move the mouse or press any key to stay", _subFont, subBrush, textX, subY);
+            g.DrawString("Showcase is about to start", _titleFont, _primaryBrush, textX, titleY);
+            g.DrawString("Move the mouse or press any key to stay", _subFont, _secondaryBrush, textX, subY);
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                EndHiRes();
                 _animTimer.Stop();
                 _animTimer.Dispose();
                 _titleFont.Dispose();
                 _subFont.Dispose();
                 _secFont.Dispose();
+                _borderPen.Dispose();
+                _trackPen.Dispose();
+                _arcPen.Dispose();
+                _primaryBrush.Dispose();
+                _secondaryBrush.Dispose();
+                _centerFormat.Dispose();
             }
             base.Dispose(disposing);
         }

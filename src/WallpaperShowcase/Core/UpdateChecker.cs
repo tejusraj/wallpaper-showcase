@@ -24,7 +24,7 @@ public static class UpdateChecker
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 1, 0);
+            return v != null ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 2, 0);
         }
     }
 

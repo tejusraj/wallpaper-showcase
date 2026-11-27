@@ -24,24 +24,24 @@ public static class WindowsHello
     private const int VK_ESCAPE = 0x1B;
     private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
 
-    public static async Task<string> DescribeAvailabilityAsync()
+    public static async Task<(bool Available, string Message)> GetAvailabilityAsync()
     {
         try
         {
             var a = await UserConsentVerifier.CheckAvailabilityAsync();
             return a switch
             {
-                UserConsentVerifierAvailability.Available => "Windows Hello is ready (fingerprint / PIN).",
-                UserConsentVerifierAvailability.DeviceNotPresent => "No Windows Hello device found.",
-                UserConsentVerifierAvailability.NotConfiguredForUser => "Windows Hello isn't set up. Add a fingerprint or PIN in Settings › Accounts › Sign-in options.",
-                UserConsentVerifierAvailability.DisabledByPolicy => "Windows Hello is disabled by policy.",
-                UserConsentVerifierAvailability.DeviceBusy => "Windows Hello device is busy.",
-                _ => "Windows Hello is unavailable.",
+                UserConsentVerifierAvailability.Available => (true, "Windows Hello is ready (fingerprint / PIN)."),
+                UserConsentVerifierAvailability.DeviceNotPresent => (false, "No Windows Hello device found."),
+                UserConsentVerifierAvailability.NotConfiguredForUser => (false, "Windows Hello isn't set up. Add a fingerprint or PIN in Settings › Accounts › Sign-in options."),
+                UserConsentVerifierAvailability.DisabledByPolicy => (false, "Windows Hello is disabled by policy."),
+                UserConsentVerifierAvailability.DeviceBusy => (false, "Windows Hello device is currently busy."),
+                _ => (false, "Windows Hello is unavailable."),
             };
         }
         catch
         {
-            return "Windows Hello is unavailable.";
+            return (false, "Windows Hello is unavailable.");
         }
     }
 
@@ -95,8 +95,7 @@ public static class WindowsHello
         var hostHwnd = host.Handle;
         ForceForeground(hostHwnd);
 
-        bool tampered = false;
-        bool userEscaped = false;
+        int userEscaped = 0; // accessed across hook & UI threads via Volatile
         bool credFocusedOnce = false;
         long focusLostTick = 0;
         long startTick = Environment.TickCount64;
@@ -115,7 +114,7 @@ public static class WindowsHello
 
         using var reg = escapeToken.Register(() =>
         {
-            userEscaped = true;
+            Volatile.Write(ref userEscaped, 1);
             DismissHelloWindow();
         });
 
@@ -135,7 +134,7 @@ public static class WindowsHello
                     || (Native.GetAsyncKeyState(VK_LWIN) & 0x8000) != 0
                     || (Native.GetAsyncKeyState(VK_RWIN) & 0x8000) != 0)
                 {
-                    userEscaped = true;
+                    Volatile.Write(ref userEscaped, 1);
                     DismissHelloWindow();
                     return;
                 }
@@ -178,7 +177,7 @@ public static class WindowsHello
                         }
                         else
                         {
-                            userEscaped = true;
+                            Volatile.Write(ref userEscaped, 1);
                             DismissHelloWindow();
                         }
                     }
@@ -186,7 +185,7 @@ public static class WindowsHello
                     {
                         focusLostTick = 0;
                     }
-                    else if (!userEscaped)
+                    else if (Volatile.Read(ref userEscaped) == 0)
                     {
                         if (focusLostTick == 0)
                         {
@@ -196,7 +195,7 @@ public static class WindowsHello
                         {
                             // Focus moved outside Windows Hello (e.g. Win key / Start Menu):
                             // dismiss Hello cleanly back to the locked wallpaper instead of forcing Win+L.
-                            userEscaped = true;
+                            Volatile.Write(ref userEscaped, 1);
                             DismissHelloWindow();
                         }
                     }
@@ -208,7 +207,7 @@ public static class WindowsHello
                 }
                 else if (elapsed > 3500)
                 {
-                    userEscaped = true;
+                    Volatile.Write(ref userEscaped, 1);
                     DismissHelloWindow();
                 }
             };
@@ -224,10 +223,7 @@ public static class WindowsHello
             if (task.IsCompleted && task.Status == TaskStatus.RanToCompletion && task.Result == UserConsentVerificationResult.Verified)
                 return HelloOutcome.Verified;
 
-            if (tampered && !userEscaped)
-                return HelloOutcome.Tampered;
-
-            if (userEscaped || !task.IsCompleted || task.Status != TaskStatus.RanToCompletion)
+            if (Volatile.Read(ref userEscaped) != 0 || !task.IsCompleted || task.Status != TaskStatus.RanToCompletion)
                 return HelloOutcome.Canceled;
 
             return task.Result switch
@@ -243,7 +239,7 @@ public static class WindowsHello
         catch (Exception ex)
         {
             Logger.Write("Hello error: " + ex.Message);
-            return tampered && !userEscaped ? HelloOutcome.Tampered : HelloOutcome.Canceled;
+            return HelloOutcome.Canceled;
         }
         finally
         {

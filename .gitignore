@@ -5,8 +5,8 @@
 dotnet-install.ps1
 
 # Build & release binaries (upload to GitHub Releases instead)
-src/**/bin/
-src/**/obj/
+**/bin/
+**/obj/
 dist/
 release/
 WallpaperShowcase.exe
