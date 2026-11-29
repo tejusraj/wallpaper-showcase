@@ -17,8 +17,10 @@ public sealed class InputBlocker : IDisposable
 {
     private const int VK_BACK = 0x08, VK_RETURN = 0x0D;
     private const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_CAPITAL = 0x14;
-    private const int VK_SPACE = 0x20, VK_LEFT = 0x25, VK_RIGHT = 0x27, VK_DELETE = 0x2E;
+    private const int VK_SPACE = 0x20, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28, VK_DELETE = 0x2E;
     private const int VK_NUMLOCK = 0x90;
+    private const uint LLKHF_INJECTED = 0x10;
+    internal static readonly IntPtr SelfForegroundTag = (IntPtr)0x57534845; // "WSHE"
     private const int VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1, VK_LCONTROL = 0xA2, VK_RCONTROL = 0xA3, VK_LMENU = 0xA4, VK_RMENU = 0xA5;
     private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
     private const int VK_ESCAPE = 0x1B, VK_L = 0x4C;
@@ -212,6 +214,11 @@ public sealed class InputBlocker : IDisposable
         int msg = (int)wParam;
         bool down = msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN;
 
+        // Allow our own harmless vk=0 foreground-activation keyup through so SetForegroundWindow
+        // succeeds for Windows Hello even after hours of idle lock.
+        if (vk == 0 && !down && (info.flags & LLKHF_INJECTED) != 0 && info.dwExtraInfo == SelfForegroundTag)
+            return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+
         long now = Environment.TickCount64;
         if (down && now - _lastEventTick > StaleModifierMs)
             ClearModifierFlags();
@@ -289,7 +296,7 @@ public sealed class InputBlocker : IDisposable
               || (vk >= 0xBA && vk <= 0xC0)   // OEM symbols ; = , - . / `
               || (vk >= 0xDB && vk <= 0xDF)   // OEM symbols [ \ ] '
               || vk == 0xE2                   // ISO symbol key
-              || vk is VK_SPACE or VK_BACK or VK_DELETE or VK_LEFT or VK_RIGHT
+              || vk is VK_SPACE or VK_BACK or VK_DELETE or VK_LEFT or VK_UP or VK_RIGHT or VK_DOWN
                     or VK_RETURN or VK_SHIFT or VK_LSHIFT or VK_RSHIFT);
 
             if (safePinKey) return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);

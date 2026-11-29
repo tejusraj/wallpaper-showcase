@@ -509,6 +509,11 @@ public sealed class ShowcaseController
             Native.SetThreadExecutionState(Native.ES_CONTINUOUS);
             RequestWindowsLock($"battery low ({pct}%)");
         }
+
+        // Every ~4 min while locked: silently keep WinRT UserConsentVerifier & biometric availability
+        // warm (zero UI, zero focus change) so Windows Hello stays snappy even after hours locked.
+        if (_tickCount % 1600 == 0 && !IsSessionLocked && !_helloActive)
+            _ = WindowsHello.WarmUpAsync();
     }
 
     private static bool IsInputDesktopDefault()

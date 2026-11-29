@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -27,9 +29,10 @@ public static class WindowsHello
     private const int VK_ESCAPE = 0x1B;
     private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
 
-    private const long OpenStuckTimeoutMs = 2_400;
-    private const long HungDialogTimeoutMs = 1_200;
-    private const long FocusStuckTimeoutMs = 3_800;
+    private const long FirstOpenTimeoutMs = 4_200;
+    private const long RetryOpenTimeoutMs = 3_200;
+    private const long HungDialogTimeoutMs = 1_500;
+    private const long FocusStuckTimeoutMs = 4_500;
 
     private enum AttemptStatus
     {
@@ -41,8 +44,8 @@ public static class WindowsHello
     }
 
     /// <summary>
-    /// Pre-loads WinRT activation metadata and queries Windows Hello availability once on startup
-    /// (and after waking from sleep) so unlock prompts open smoothly with minimal cold-start latency.
+    /// Pre-loads WinRT activation metadata and queries Windows Hello availability (zero UI, zero focus change)
+    /// on startup, after sleep/wake, and periodically during long locks so prompts stay snappy.
     /// </summary>
     public static async Task WarmUpAsync()
     {
@@ -78,6 +81,7 @@ public static class WindowsHello
             try
             {
                 ForceForeground(ownerHwnd);
+                Native.AllowSetForegroundWindow(Native.ASFW_ANY);
                 var op = UserConsentVerifierInterop.RequestVerificationForWindowAsync(ownerHwnd, message);
                 var task = op.AsTask();
                 _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
@@ -114,12 +118,12 @@ public static class WindowsHello
     }
 
     /// <summary>
-    /// Opens Windows Hello with self-healing recovery:
-    /// - Clears any orphaned/stuck Hello window before opening.
-    /// - Detects if Windows Hello stalls on open, hangs (IsHungAppWindow), or reports DeviceBusy,
-    ///   automatically resets CredentialUIBroker once, and retries seamlessly.
-    /// - Guarantees any zombie Hello dialog is completely removed on Esc, cancel, timeout, or offline failure
-    ///   so it never stays frozen over your wallpaper.
+    /// Opens Windows Hello reliably even after multi-hour locks:
+    /// - Uses EnumWindows (never FindWindow) so hidden/cached Credential Dialog hosts never mask the real dialog.
+    /// - Calls AllowSetForegroundWindow(ASFW_ANY) and uses a non-zero-alpha host + unblocked foreground nudge
+    ///   so out-of-proc CredentialUIBroker always receives foreground focus even after hours of idle lock.
+    /// - Auto-refreshes CredentialUIBroker once on stall, hang, or DeviceBusy, and guarantees complete cleanup
+    ///   on Esc, timeout, or offline failure so a frozen dialog never traps you.
     /// </summary>
     internal static async Task<HelloOutcome> VerifyGuardedAsync(
         string message,
@@ -130,19 +134,20 @@ public static class WindowsHello
         CancellationToken escapeToken,
         TimeSpan timeout)
     {
-        // Pre-flight: if an orphaned Credential Dialog Xaml Host is still lingering from a prior stall, clear it first.
-        var existing = Native.FindWindow(CredDialogClass, null);
-        if (existing != IntPtr.Zero)
+        // Only reset pre-flight if a VISIBLE orphaned Hello dialog is stuck on screen
+        // (never kill a healthy hidden cached CredentialUIBroker).
+        if (FindVisibleHelloWindow() != IntPtr.Zero)
         {
-            Logger.Write("Found stale Windows Hello window before open — resetting broker");
+            Logger.Write("Found stale visible Windows Hello dialog before open — resetting broker");
             await ResetStuckBrokerAsync();
             if (escapeToken.IsCancellationRequested) return HelloOutcome.Canceled;
         }
 
         for (int attempt = 0; attempt < 2; attempt++)
         {
+            long openTimeout = attempt == 0 ? FirstOpenTimeoutMs : RetryOpenTimeoutMs;
             var status = await RunSingleGuardedAttemptAsync(
-                message, stage, setHelloMouseBounds, onDialogVisible, escapeToken, timeout);
+                message, stage, setHelloMouseBounds, onDialogVisible, escapeToken, openTimeout, timeout);
 
             switch (status)
             {
@@ -181,9 +186,12 @@ public static class WindowsHello
         Action<bool, Native.RECT> setHelloMouseBounds,
         Action onDialogVisible,
         CancellationToken escapeToken,
+        long openTimeoutMs,
         TimeSpan timeout)
     {
         var primary = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080);
+        // Opacity = 0.01 (effectively invisible 1x1 pixel) ensures Windows 11 DWM treats the owner HWND
+        // as an active visible window capable of holding and transferring foreground focus to CredentialUIBroker.
         using var host = new Form
         {
             FormBorderStyle = FormBorderStyle.None,
@@ -191,12 +199,13 @@ public static class WindowsHello
             TopMost = true,
             StartPosition = FormStartPosition.Manual,
             Bounds = new Rectangle(primary.Left + primary.Width / 2, primary.Top + primary.Height / 2, 1, 1),
-            Opacity = 0,
+            Opacity = 0.01,
         };
 
         host.Show();
         var hostHwnd = host.Handle;
         ForceForeground(hostHwnd);
+        Native.AllowSetForegroundWindow(Native.ASFW_ANY);
 
         int userEscaped = 0;
         int stuckDetected = 0;
@@ -216,7 +225,7 @@ public static class WindowsHello
         void DismissHelloWindow()
         {
             try { op?.Cancel(); } catch { }
-            var cred = Native.FindWindow(CredDialogClass, null);
+            var cred = FindVisibleHelloWindow();
             if (cred != IntPtr.Zero) Native.PostMessage(cred, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
             cancelWait.TrySetResult(true);
         }
@@ -255,10 +264,10 @@ public static class WindowsHello
                     return;
                 }
 
-                var credHwnd = Native.FindWindow(CredDialogClass, null);
+                var credHwnd = FindVisibleHelloWindow();
                 long elapsed = now - startTick;
 
-                if (credHwnd != IntPtr.Zero && Native.IsWindowVisible(credHwnd))
+                if (credHwnd != IntPtr.Zero)
                 {
                     // Detect a frozen/unresponsive Windows Hello dialog and trigger automatic refresh.
                     if (Native.IsHungAppWindow(credHwnd))
@@ -310,16 +319,16 @@ public static class WindowsHello
                         }
                         else if (elapsed < FocusStuckTimeoutMs)
                         {
-                            if (foregroundAttempts < 4 && now - lastForegroundAttemptTick >= 320)
+                            if (foregroundAttempts < 5 && now - lastForegroundAttemptTick >= 350)
                             {
                                 lastForegroundAttemptTick = now;
                                 foregroundAttempts++;
+                                Native.AllowSetForegroundWindow(Native.ASFW_ANY);
                                 ForceForeground(credHwnd);
                             }
                         }
                         else
                         {
-                            // Visible but never accepted focus — stuck broker, refresh it!
                             Volatile.Write(ref stuckDetected, 1);
                             DismissHelloWindow();
                         }
@@ -334,7 +343,7 @@ public static class WindowsHello
                         {
                             focusLostTick = now;
                         }
-                        else if (now - focusLostTick >= 180)
+                        else if (now - focusLostTick >= 200)
                         {
                             Volatile.Write(ref userEscaped, 1);
                             DismissHelloWindow();
@@ -346,9 +355,9 @@ public static class WindowsHello
                     setHelloMouseBounds(false, default);
                     stage.RehideCursorsAndClamp();
                 }
-                else if (elapsed >= OpenStuckTimeoutMs)
+                else if (elapsed >= openTimeoutMs)
                 {
-                    // Never appeared within 2.4s — broker is stuck/offline, trigger auto-refresh!
+                    // Never appeared within openTimeoutMs — broker is stuck/offline, trigger auto-refresh.
                     Volatile.Write(ref stuckDetected, 1);
                     DismissHelloWindow();
                 }
@@ -412,20 +421,83 @@ public static class WindowsHello
     }
 
     /// <summary>
+    /// Enumerates top-level windows to locate the actually VISIBLE Windows Hello prompt
+    /// (Credential Dialog Xaml Host or visible CredentialUIBroker window), avoiding the Win32
+    /// FindWindow pitfall where a hidden cached host window masks the active prompt after long idle.
+    /// </summary>
+    private static IntPtr FindVisibleHelloWindow()
+    {
+        IntPtr found = IntPtr.Zero;
+        var cls = new StringBuilder(64);
+        var pathBuf = new StringBuilder(260);
+
+        Native.EnumWindows((h, _) =>
+        {
+            if (!Native.IsWindowVisible(h) || Native.IsIconic(h)) return true;
+            if (!Native.GetWindowRect(h, out var r) || r.Right - r.Left < 80 || r.Bottom - r.Top < 80) return true;
+
+            cls.Clear();
+            Native.GetClassName(h, cls, cls.Capacity);
+            string className = cls.ToString();
+            if (string.Equals(className, CredDialogClass, StringComparison.OrdinalIgnoreCase))
+            {
+                found = h;
+                return false;
+            }
+
+            if (string.Equals(className, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(className, "ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase))
+            {
+                Native.GetWindowThreadProcessId(h, out uint pid);
+                if (pid != 0 && IsCredentialBrokerProcess(pid, pathBuf))
+                {
+                    found = h;
+                    return false;
+                }
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        return found;
+    }
+
+    private static bool IsCredentialBrokerProcess(uint pid, StringBuilder pathBuf)
+    {
+        IntPtr hProc = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProc == IntPtr.Zero) return false;
+        try
+        {
+            pathBuf.Clear();
+            uint cap = (uint)pathBuf.Capacity;
+            if (!Native.QueryFullProcessImageName(hProc, 0, pathBuf, ref cap) || cap == 0) return false;
+            string name = Path.GetFileNameWithoutExtension(pathBuf.ToString());
+            return string.Equals(name, BrokerProcessName, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            Native.CloseHandle(hProc);
+        }
+    }
+
+    /// <summary>
     /// Ensures any leftover/frozen Windows Hello dialog is truly gone. If it ignores WM_CLOSE
     /// for more than ~180 ms, terminates only the current session's hung CredentialUIBroker process.
     /// </summary>
     private static async Task EnsureCredDialogRemovedAsync(bool forceKillBroker)
     {
-        var cred = Native.FindWindow(CredDialogClass, null);
+        var cred = FindVisibleHelloWindow();
         if (cred == IntPtr.Zero) return;
 
         Native.PostMessage(cred, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         for (int i = 0; i < 6; i++)
         {
             await Task.Delay(30);
-            cred = Native.FindWindow(CredDialogClass, null);
-            if (cred == IntPtr.Zero || !Native.IsWindowVisible(cred)) return;
+            if (FindVisibleHelloWindow() == IntPtr.Zero) return;
         }
 
         if (forceKillBroker)
@@ -438,7 +510,7 @@ public static class WindowsHello
     /// <summary>Closes any lingering dialog and resets the current user's CredentialUIBroker so Windows spawns a fresh one.</summary>
     private static async Task ResetStuckBrokerAsync()
     {
-        var cred = Native.FindWindow(CredDialogClass, null);
+        var cred = FindVisibleHelloWindow();
         if (cred != IntPtr.Zero)
             Native.PostMessage(cred, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
 
@@ -484,7 +556,7 @@ public static class WindowsHello
             attached = Native.AttachThreadInput(curThread, fgThread, true);
         try
         {
-            Native.keybd_event(0, 0, 0x0002, UIntPtr.Zero);
+            Native.keybd_event(0, 0, 0x0002, (UIntPtr)(ulong)InputBlocker.SelfForegroundTag.ToInt64());
             Native.BringWindowToTop(hwnd);
             Native.SetForegroundWindow(hwnd);
         }
