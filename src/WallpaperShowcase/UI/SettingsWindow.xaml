@@ -119,7 +119,7 @@
                         <StackPanel>
                             <TextBlock x:Name="StickyPageTitle" Style="{StaticResource PageTitle}" Text="Overview"/>
                             <TextBlock x:Name="StickyPageSubtitle" Style="{StaticResource PageSubtitle}"
-                                       Text="Control your wallpaper showcase and monitor protection status."/>
+                                       Text="Lock your PC to show your wallpaper and monitor protection status."/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -146,7 +146,7 @@
                                         <TextBlock x:Name="HeroStatusText" FontSize="15.5" FontWeight="SemiBold"
                                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                                    Foreground="{StaticResource Brush.TextPrimary}" TextWrapping="Wrap"
-                                                   Text="Armed: locks after 5 min idle"/>
+                                                   Text="PC protected · locks after 5 min away"/>
                                         <TextBlock x:Name="HeroSubText" Style="{StaticResource SettingDesc}" Margin="0,4,0,0"
                                                    Text="Your wallpaper stays visible while keyboard and mouse input are locked."/>
                                     </StackPanel>
@@ -155,12 +155,12 @@
                                         <StackPanel x:Name="HeroShortcutHint" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                         <Button x:Name="StartButton" Height="40" Padding="20,0" FontSize="13.5"
                                                 Style="{StaticResource PrimaryButton}" Click="Start_Click"
-                                                AutomationProperties.Name="Start showcase now"
+                                                AutomationProperties.Name="Show Wallpaper"
                                                 ToolTipService.ShowOnDisabled="True">
                                             <StackPanel Orientation="Horizontal">
                                                 <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Play}"
                                                                 Width="14" Height="14" Foreground="{DynamicResource Brush.AccentForeground}" Margin="0,0,8,0"/>
-                                                <TextBlock Text="Start showcase now" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Show Wallpaper" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -215,7 +215,7 @@
                                         </Button>
 
                                         <Button Style="{StaticResource StatusChipButton}" Margin="0,6,6,0"
-                                                Click="GoAutomation_Click" AutomationProperties.Name="Auto-start status">
+                                                Click="GoAutomation_Click" AutomationProperties.Name="Lock when away status">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
@@ -223,7 +223,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Clock}" Margin="0,0,11,0"/>
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="Auto-start" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}"/>
+                                                    <TextBlock Text="Lock when away" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}"/>
                                                     <TextBlock x:Name="ChipAutoValue" Text="On" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"/>
                                                 </StackPanel>
                                             </Grid>
@@ -255,7 +255,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Monitor}" Margin="0,0,9,0"/>
-                                                    <TextBlock Text="Live showcase preview" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"/>
+                                                    <TextBlock Text="Wallpaper lock preview" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"/>
                                                 </StackPanel>
                                                 <Button Grid.Column="1" Content="Customize" Style="{StaticResource SubtleButton}"
                                                         Height="26" Click="GoAppearance_Click"/>
@@ -375,11 +375,11 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <TextBlock Style="{StaticResource SettingTitle}" Text="Start when away"/>
+                                                <TextBlock Style="{StaticResource SettingTitle}" Text="Lock when away"/>
                                                 <TextBlock x:Name="QuickAutoSub" Style="{StaticResource SettingDesc}"/>
                                             </StackPanel>
                                             <CheckBox x:Name="QuickAutoCheck" Grid.Column="1" Style="{StaticResource ToggleSwitch}"
-                                                      AutomationProperties.Name="Start automatically when away"
+                                                      AutomationProperties.Name="Lock automatically when away"
                                                       Checked="Quick_Changed" Unchecked="Quick_Changed"/>
                                         </Grid>
 
@@ -497,7 +497,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Refresh}" Margin="0,0,14,0"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock x:Name="GeneralVersionTitle" Style="{StaticResource SettingTitle}" Text="Wallpaper Showcase v1.2.0"/>
+                                        <TextBlock x:Name="GeneralVersionTitle" Style="{StaticResource SettingTitle}" Text="Wallpaper Showcase v1.2.1"/>
                                         <TextBlock x:Name="GeneralUpdateSub" Style="{StaticResource SettingDesc}" Text="Checks GitHub Releases for newer versions while keeping your settings intact."/>
                                     </StackPanel>
                                     <Button x:Name="CheckUpdatesBtn" Grid.Column="2" Style="{StaticResource SecondaryButton}"
@@ -531,7 +531,7 @@
                                             <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Lock}" Margin="0,0,14,0"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Style="{StaticResource SettingTitle}" Text="Password"/>
-                                                <TextBlock x:Name="SecPwHeaderSub" Style="{StaticResource SettingDesc}" Text="Password protection: Off"/>
+                                                <TextBlock x:Name="SecPwHeaderSub" Style="{StaticResource SettingDesc}" Text="{x:Static core:Strings.PasswordProtectionOff}"/>
                                             </StackPanel>
                                             <ContentControl Grid.Column="2" Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.ChevronDown}"
                                                             Width="15" Height="15" RenderTransformOrigin="0.5,0.5">
@@ -552,32 +552,41 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.CheckCircle}"
-                                                                Foreground="{StaticResource Brush.Success}" Margin="0,1,10,0" VerticalAlignment="Top"/>
-                                                <StackPanel Grid.Column="1">
-                                                    <TextBlock Text="{x:Static core:Strings.PasswordProtectionOn}" FontSize="13.5" FontWeight="SemiBold"
+                                                <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.ShieldCheck}"
+                                                                Width="16" Height="16" Foreground="{StaticResource Brush.Success}"
+                                                                Margin="0,2,14,0" VerticalAlignment="Top"/>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="Unlock password is active" FontSize="13.5" FontWeight="SemiBold"
                                                                Foreground="{StaticResource Brush.TextPrimary}"/>
                                                     <TextBlock Style="{StaticResource SettingDesc}"
-                                                               Text="Type your password blind on the locked screen and press Enter to unlock (Esc clears). Stored securely with PBKDF2-SHA256."/>
+                                                               Text="Type your password blind while locked and press Enter to unlock (Esc clears). Salted PBKDF2-SHA256."/>
                                                 </StackPanel>
                                             </Grid>
 
                                             <WrapPanel Orientation="Horizontal" Margin="0,16,0,0">
-                                                <Button x:Name="ChangePasswordBtn" Content="Change password" Style="{StaticResource PrimaryButton}"
-                                                        Margin="0,0,10,6" Click="ShowChangePassword_Click"/>
+                                                <Button x:Name="ChangePasswordBtn" Style="{StaticResource PrimaryButton}"
+                                                        Margin="0,0,8,4" Click="ShowChangePassword_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Edit}"
+                                                                        Width="14" Height="14" Foreground="{DynamicResource Brush.AccentForeground}" Margin="0,0,7,0"/>
+                                                        <TextBlock Text="Change password" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
                                                 <Button x:Name="TestUnlockBtn" Style="{StaticResource SecondaryButton}"
-                                                        Margin="0,0,10,6" Click="TestUnlock_Click">
+                                                        Margin="0,0,10,4" Click="TestUnlock_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Key}"
                                                                         Width="14" Height="14" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,7,0"/>
                                                         <TextBlock Text="Test unlock" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
-                                                <Button x:Name="RemovePasswordBtn" Style="{StaticResource DangerButton}"
-                                                        Margin="0,0,0,6" Click="RemovePassword_Click">
+                                                <Border Width="1" Height="18" Background="{StaticResource Brush.Divider}"
+                                                        VerticalAlignment="Center" Margin="0,0,10,4"/>
+                                                <Button x:Name="RemovePasswordBtn" Style="{StaticResource SecondaryDangerButton}"
+                                                        Margin="0,0,0,4" Click="RemovePassword_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Trash}"
-                                                                        Width="14" Height="14" Foreground="#F28B8F" Margin="0,0,7,0"/>
+                                                                        Width="14" Height="14" Foreground="#E36B70" Margin="0,0,7,0"/>
                                                         <TextBlock Text="Remove password" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
@@ -721,7 +730,7 @@
                                             <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Keyboard}" Margin="0,0,14,0"/>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Style="{StaticResource SettingTitle}" Text="Shortcuts"/>
-                                                <TextBlock x:Name="SecShortcutsHeaderSub" Style="{StaticResource SettingDesc}" Text="Instant showcase and secret unlock keys"/>
+                                                <TextBlock x:Name="SecShortcutsHeaderSub" Style="{StaticResource SettingDesc}" Text="Show Wallpaper and Unlock PC keys"/>
                                             </StackPanel>
                                             <ContentControl Grid.Column="2" Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.ChevronDown}"
                                                             Width="15" Height="15" RenderTransformOrigin="0.5,0.5">
@@ -735,18 +744,18 @@
                                     <StackPanel x:Name="SecShortcutsBody">
                                         <Border Style="{StaticResource RowSeparator}"/>
 
-                                        <!-- Reusable Shortcut Recorder: Start showcase -->
+                                        <!-- Reusable Shortcut Recorder: Show Wallpaper -->
                                         <ui:ShortcutRecorderControl x:Name="ShowcaseShortcutRow"
                                                                     Title="{x:Static core:Strings.ShortcutRowStartShowcase}"
-                                                                    Description="Press anywhere to lock input and display your wallpaper immediately."
+                                                                    Description="Press anywhere to lock your PC and show your wallpaper right away."
                                                                     IconGeometry="{StaticResource Icon.Zap}"/>
 
                                         <Border Style="{StaticResource RowSeparator}" Margin="20,0"/>
 
-                                        <!-- Reusable Shortcut Recorder: Unlock with Windows Hello -->
+                                        <!-- Reusable Shortcut Recorder: Unlock PC -->
                                         <ui:ShortcutRecorderControl x:Name="HelloShortcutRow"
                                                                     Title="{x:Static core:Strings.ShortcutRowHelloUnlock}"
-                                                                    Description="Press while locked for fingerprint or PIN. Esc or Win returns to your wallpaper."
+                                                                    Description="Press while locked to unlock with fingerprint or PIN. Esc returns to your wallpaper."
                                                                     IconGeometry="{StaticResource Icon.Key}"/>
                                     </StackPanel>
                                 </StackPanel>
@@ -907,8 +916,8 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Automatic activation + Idle Slider -->
-                            <TextBlock Style="{StaticResource SectionTitle}" Text="Automatic activation"/>
+                            <!-- Lock when away + Idle Slider -->
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Lock when away"/>
                             <Border Style="{StaticResource SurfaceGroup}">
                                 <StackPanel>
                                     <Grid Margin="20,15">
@@ -919,11 +928,11 @@
                                         </Grid.ColumnDefinitions>
                                         <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Clock}" Margin="0,0,14,0"/>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Style="{StaticResource SettingTitle}" Text="Lock and showcase automatically when away"/>
-                                            <TextBlock Style="{StaticResource SettingDesc}" Text="Activates the showcase automatically after your PC remains inactive."/>
+                                            <TextBlock Style="{StaticResource SettingTitle}" Text="Lock automatically when away"/>
+                                            <TextBlock Style="{StaticResource SettingDesc}" Text="Locks your PC and shows your wallpaper after you step away."/>
                                         </StackPanel>
                                         <CheckBox x:Name="AutoLockCheck" Grid.Column="2" Style="{StaticResource ToggleSwitch}"
-                                                  AutomationProperties.Name="Lock and showcase automatically when away"
+                                                  AutomationProperties.Name="Lock automatically when away"
                                                   Checked="Option_Changed" Unchecked="Option_Changed"/>
                                     </Grid>
 
@@ -1057,11 +1066,11 @@
                                     </Grid.ColumnDefinitions>
                                     <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.BellOff}" Margin="0,0,14,0"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Hide Windows notifications while showcasing"/>
-                                        <TextBlock Style="{StaticResource SettingDesc}" Text="Suppresses incoming Windows toast notifications until you unlock."/>
+                                        <TextBlock Style="{StaticResource SettingTitle}" Text="Hide Windows notifications while locked"/>
+                                        <TextBlock Style="{StaticResource SettingDesc}" Text="Suppresses incoming Windows toast notifications until you unlock your PC."/>
                                     </StackPanel>
                                     <CheckBox x:Name="HideNotificationsCheck" Grid.Column="2" Style="{StaticResource ToggleSwitch}"
-                                              AutomationProperties.Name="Hide Windows notifications while showcasing"
+                                              AutomationProperties.Name="Hide Windows notifications while locked"
                                               Checked="Option_Changed" Unchecked="Option_Changed"/>
                                 </Grid>
                             </Border>
@@ -1359,7 +1368,7 @@
                                     <ContentControl Style="{StaticResource LucideIcon}" Content="{StaticResource Icon.Zap}" Margin="0,0,14,0"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                                         <TextBlock Style="{StaticResource SettingTitle}" Text="Transition fade speed"/>
-                                        <TextBlock Style="{StaticResource SettingDesc}" Text="Controls how smoothly desktop elements fade when entering and leaving showcase."/>
+                                        <TextBlock Style="{StaticResource SettingDesc}" Text="Controls how smoothly your desktop fades when locking and unlocking."/>
                                     </StackPanel>
                                     <ComboBox x:Name="FadeSpeedCombo" Grid.Column="2" Width="178"
                                               Style="{StaticResource DarkComboBox}" AutomationProperties.Name="Transition fade speed"

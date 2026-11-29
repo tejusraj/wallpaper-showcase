@@ -33,6 +33,7 @@ public partial class SettingsWindow : Window
     };
 
     private static readonly CubicEase EaseOutCubic = CreateFrozenEase();
+    private static readonly SolidColorBrush StrengthOffBrush = FrozenBrush(Color.FromRgb(0x34, 0x39, 0x42));
 
     private static CubicEase CreateFrozenEase()
     {
@@ -63,6 +64,8 @@ public partial class SettingsWindow : Window
     private ShortcutRecorderControl? _activeRecorder;
     private bool _switchingRecorder;
     private bool _hotkeysSuspended;
+    private HwndSource? _hwndSource;
+    private long _suppressSysMenuUntilTick;
     private string _activePage = "overview";
     private string _lastLiveStatus = "";
 
@@ -73,6 +76,7 @@ public partial class SettingsWindow : Window
 
     // Password form state (Part 1)
     private bool _editingPassword;
+    private bool _savingPassword;
     private bool _newTouched;
     private bool _confirmTouched;
     private bool _sameAsSaved;
@@ -139,11 +143,23 @@ public partial class SettingsWindow : Window
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
         _toastTimer.Tick += (_, _) => HideToast();
 
-        SourceInitialized += (_, _) => WinTheme.ApplyDarkAppChrome(new WindowInteropHelper(this).Handle);
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            WinTheme.ApplyDarkAppChrome(hwnd);
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _hwndSource?.AddHook(WndProcHook);
+        };
+        Activated += (_, _) => UpdateCapsLockIndicator();
         Deactivated += (_, _) => CancelCapture();
         Loaded += OnLoaded;
         Closed += (_, _) =>
         {
+            if (_hwndSource != null)
+            {
+                _hwndSource.RemoveHook(WndProcHook);
+                _hwndSource = null;
+            }
             CancelCapture();
             EnsureHotkeysResumed();
             StopSmoothScroll();
@@ -203,6 +219,7 @@ public partial class SettingsWindow : Window
 
         _editingPassword = !S.HasPassword;
         UpdatePasswordSectionMode();
+        UpdateCapsLockIndicator();
         RevalidatePasswordForm(triggerSameCheck: false);
         UpdateEnabledState(animate: false);
         UpdateClockPreviews();
@@ -351,10 +368,10 @@ public partial class SettingsWindow : Window
 
         (StickyPageTitle.Text, StickyPageSubtitle.Text) = key switch
         {
-            "overview" => ("Overview", "Control your wallpaper showcase and monitor protection status."),
+            "overview" => ("Overview", "Lock your PC to show your wallpaper and monitor protection status."),
             "general" => ("General", "Startup behavior, system tray preferences, and updates."),
-            "security" => ("Security", "Manage your unlock password, shortcuts, Windows Hello, and failed-attempt lock."),
-            "automation" => ("Automation", "Configure idle activation, pause presets, notification privacy, and battery guard."),
+            "security" => ("Security", "Manage your unlock password, shortcuts, Windows Hello, and lock safety."),
+            "automation" => ("Automation", "Configure Lock when away, pause presets, notification privacy, and battery guard."),
             "appearance" => ("Appearance", "Customize the ambient clock overlay and transition pacing."),
             _ => ("Diagnostics", "Inspect Windows power settings and Wallpaper Engine recommendations."),
         };
@@ -566,35 +583,36 @@ public partial class SettingsWindow : Window
         bool hasPw = S.HasPassword;
         StartButton.IsEnabled = hasPw;
         StartButton.ToolTip = hasPw
-            ? $"Start showcase immediately ({S.ShowcaseHotkey})"
+            ? $"Lock PC and show wallpaper ({S.ShowcaseHotkey})"
             : "Set an unlock password on the Security page first";
 
         string statusLine;
         if (!hasPw)
         {
-            statusLine = "Off: set an unlock password to arm protection";
-            HeroSubText.Text = "Add a password on the Security page to enable instant showcase and automatic idle locking.";
+            statusLine = "PC not protected · set an unlock password";
+            HeroSubText.Text = "Add a password on the Security page to enable Show Wallpaper and Lock when away.";
         }
         else if (!S.AutoLockEnabled)
         {
-            statusLine = "Off: automatic idle lock is paused (manual showcase ready)";
-            HeroSubText.Text = $"Press {S.ShowcaseHotkey} or click Start showcase now whenever you step away.";
+            statusLine = "Lock when away is off · ready anytime";
+            HeroSubText.Text = $"Press {S.ShowcaseHotkey} or click Show Wallpaper whenever you step away.";
         }
         else if (_lastLiveStatus.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase)
               || _lastLiveStatus.StartsWith("Paused", StringComparison.OrdinalIgnoreCase))
         {
-            statusLine = _lastLiveStatus.Replace("Waiting · ", "Paused: ");
-            HeroSubText.Text = $"Automatic showcase will resume when idle for {FormatMinutes(S.IdleMinutes)}.";
+            statusLine = _lastLiveStatus.Replace("Waiting · ", "Paused · ");
+            HeroSubText.Text = $"Lock when away will resume after {FormatMinutes(S.IdleMinutes)} away.";
         }
-        else if (_lastLiveStatus.StartsWith("Starts in", StringComparison.OrdinalIgnoreCase))
+        else if (_lastLiveStatus.StartsWith("Locks in", StringComparison.OrdinalIgnoreCase)
+              || _lastLiveStatus.StartsWith("Starts in", StringComparison.OrdinalIgnoreCase))
         {
-            statusLine = $"Armed: {_lastLiveStatus.ToLowerInvariant()}";
-            HeroSubText.Text = "Type your password blind on the locked screen or use Windows Hello to unlock.";
+            statusLine = $"PC protected · {_lastLiveStatus.ToLowerInvariant()}";
+            HeroSubText.Text = $"Type your password blind to unlock, or press {S.HelloHotkey} for Windows Hello.";
         }
         else
         {
-            statusLine = $"Armed: locks after {FormatMinutes(S.IdleMinutes)} idle";
-            HeroSubText.Text = "Type your password blind on the locked screen or use Windows Hello to unlock.";
+            statusLine = $"PC protected · locks after {FormatMinutes(S.IdleMinutes)} away";
+            HeroSubText.Text = $"Type your password blind to unlock, or press {S.HelloHotkey} for Windows Hello.";
         }
 
         HeroStatusText.Text = statusLine;
@@ -618,12 +636,12 @@ public partial class SettingsWindow : Window
         QuickNotifCheck.IsChecked = S.HideNotificationsWhileLocked;
         QuickBatteryCheck.IsChecked = S.BatteryGuardEnabled;
         _syncingQuick = false;
-        QuickAutoSub.Text = S.AutoLockEnabled ? $"After {FormatMinutes(S.IdleMinutes)} idle" : "Off";
+        QuickAutoSub.Text = S.AutoLockEnabled ? $"After {FormatMinutes(S.IdleMinutes)} away" : "Off";
         QuickBatterySub.Text = S.BatteryGuardEnabled ? $"Lock Windows at {S.BatteryGuardPercent}%" : "Off";
 
         // Security section header subtitles
         SecPwHeaderSub.Text = hasPw ? Strings.PasswordProtectionOn : Strings.PasswordProtectionOff;
-        SecShortcutsHeaderSub.Text = $"Showcase {S.ShowcaseHotkey} · Unlock {S.HelloHotkey}";
+        SecShortcutsHeaderSub.Text = $"Show Wallpaper: {S.ShowcaseHotkey} · Unlock PC: {S.HelloHotkey}";
         SecAttemptsHeaderSub.Text = $"Lock Windows after {S.MaxAttempts} wrong attempts";
 
         // First-run checklist (auto-hide when dismissed or all 3 complete)
@@ -722,8 +740,22 @@ public partial class SettingsWindow : Window
 
     private void UpdateCapsLockIndicator()
     {
-        bool caps = Console.CapsLock;
-        CapsWarningRow.Visibility = caps ? Visibility.Visible : Visibility.Collapsed;
+        bool caps = Keyboard.IsKeyToggled(Key.CapsLock) || Console.CapsLock;
+        if (caps)
+        {
+            if (CapsWarningRow.Visibility != Visibility.Visible)
+            {
+                CapsWarningRow.Opacity = 0;
+                CapsWarningRow.Visibility = Visibility.Visible;
+                AnimateOpacity(CapsWarningRow, 1.0, 140);
+            }
+        }
+        else if (CapsWarningRow.Visibility == Visibility.Visible)
+        {
+            CapsWarningRow.Visibility = Visibility.Collapsed;
+            CapsWarningRow.BeginAnimation(OpacityProperty, null);
+            CapsWarningRow.Opacity = 0;
+        }
     }
 
     private void PasswordField_Changed(object sender, RoutedEventArgs e)
@@ -806,12 +838,11 @@ public partial class SettingsWindow : Window
         else
         {
             StrengthRow.Visibility = Visibility.Visible;
-            var off = new SolidColorBrush(Color.FromRgb(0x34, 0x39, 0x42));
             if (r.Strength == PasswordStrength.Weak)
             {
                 StrengthBar1.Background = BrushError;
-                StrengthBar2.Background = off;
-                StrengthBar3.Background = off;
+                StrengthBar2.Background = StrengthOffBrush;
+                StrengthBar3.Background = StrengthOffBrush;
                 StrengthLabel.Text = Strings.StrengthWeak;
                 StrengthLabel.Foreground = BrushError;
             }
@@ -819,7 +850,7 @@ public partial class SettingsWindow : Window
             {
                 StrengthBar1.Background = BrushWarning;
                 StrengthBar2.Background = BrushWarning;
-                StrengthBar3.Background = off;
+                StrengthBar3.Background = StrengthOffBrush;
                 StrengthLabel.Text = Strings.StrengthOkay;
                 StrengthLabel.Foreground = BrushWarning;
             }
@@ -950,40 +981,56 @@ public partial class SettingsWindow : Window
 
     private async void SavePassword_Click(object sender, RoutedEventArgs e)
     {
+        if (_savingPassword) return;
         string p1 = CurrentNewPw;
         string p2 = CurrentConfirmPw;
 
-        // Final safeguard if user hit Save before debounce finished
-        if (S.HasPassword)
+        _savingPassword = true;
+        SavePasswordBtn.IsEnabled = false;
+        SavePasswordBtn.Content = "Saving…";
+        try
         {
-            bool same = await Task.Run(() => S.VerifyPassword(p1));
-            if (same)
+            // Final safeguard if user hit Save before debounce finished
+            if (S.HasPassword)
             {
-                _sameAsSaved = true;
-                _checkingSaved = false;
-                RevalidatePasswordForm(triggerSameCheck: false);
+                bool same = await Task.Run(() => S.VerifyPassword(p1));
+                if (!IsLoaded) return;
+                if (same)
+                {
+                    _sameAsSaved = true;
+                    _checkingSaved = false;
+                    RevalidatePasswordForm(triggerSameCheck: false);
+                    return;
+                }
+            }
+
+            var check = PasswordValidator.Validate(p1, p2, newTouched: true, confirmTouched: true);
+            if (!check.CanSave)
+            {
+                ApplyValidationResult(check);
                 return;
             }
-        }
 
-        var check = PasswordValidator.Validate(p1, p2, newTouched: true, confirmTouched: true);
-        if (!check.CanSave)
+            await Task.Run(() => S.SetPassword(p1));
+            if (!IsLoaded) return;
+            S.UnlockTested = false; // new password hasn't been tested yet
+            _undoPasswordSnapshot = null;
+            Save();
+
+            _editingPassword = false;
+            ResetPasswordFormInputs();
+            UpdatePasswordSectionMode();
+            ShowToast(Strings.ToastPasswordSaved, IconCheckCircle, BrushSuccess);
+        }
+        finally
         {
-            ApplyValidationResult(check);
-            return;
+            _savingPassword = false;
+            if (IsLoaded && _editingPassword)
+            {
+                UpdatePasswordSectionMode();
+                RevalidatePasswordForm(triggerSameCheck: false);
+            }
         }
-
-        SavePasswordBtn.IsEnabled = false;
-        await Task.Run(() => S.SetPassword(p1));
-        if (!IsLoaded) return;
-        S.UnlockTested = false; // new password hasn't been tested yet
-        _undoPasswordSnapshot = null;
-        Save();
-
-        _editingPassword = false;
-        ResetPasswordFormInputs();
-        UpdatePasswordSectionMode();
-        ShowToast(Strings.ToastPasswordSaved, IconCheckCircle, BrushSuccess);
     }
 
     private void TestUnlock_Click(object sender, RoutedEventArgs e)
@@ -1473,9 +1520,35 @@ public partial class SettingsWindow : Window
 
     private void OnRecorderEnded(ShortcutRecorderControl recorder)
     {
-        if (_activeRecorder == recorder) _activeRecorder = null;
+        if (_activeRecorder == recorder)
+        {
+            _activeRecorder = null;
+            _suppressSysMenuUntilTick = Environment.TickCount64 + 350;
+        }
         if (_activeRecorder == null && !_switchingRecorder)
             EnsureHotkeysResumed();
+    }
+
+    private IntPtr WndProcHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_SYSCHAR = 0x0106;
+        const int WM_SYSCOMMAND = 0x0112;
+        const int SC_KEYMENU = 0xF100;
+
+        if (_activeRecorder != null || Environment.TickCount64 < _suppressSysMenuUntilTick)
+        {
+            if (msg == WM_SYSCHAR)
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+            if (msg == WM_SYSCOMMAND && ((wParam.ToInt64() & 0xFFF0) == SC_KEYMENU))
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+        }
+        return IntPtr.Zero;
     }
 
     private void EnsureHotkeysResumed()
@@ -1500,10 +1573,18 @@ public partial class SettingsWindow : Window
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
-        => _activeRecorder?.HandlePreviewKeyDown(e);
+    {
+        if (e.Key == Key.Capital)
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(UpdateCapsLockIndicator));
+        _activeRecorder?.HandlePreviewKeyDown(e);
+    }
 
     private void Window_PreviewKeyUp(object sender, KeyEventArgs e)
-        => _activeRecorder?.HandlePreviewKeyUp(e);
+    {
+        if (e.Key == Key.Capital || _activePage == "security")
+            UpdateCapsLockIndicator();
+        _activeRecorder?.HandlePreviewKeyUp(e);
+    }
 
     // ---- Windows Hello Test ------------------------------------------------
 

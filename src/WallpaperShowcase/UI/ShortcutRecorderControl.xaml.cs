@@ -95,8 +95,6 @@ public partial class ShortcutRecorderControl : UserControl
 
     public bool IsRecording { get; private set; }
     public bool ContainsMouse => IsMouseOver;
-    public Hotkey CurrentHotkey => _currentHotkey;
-    public Hotkey DefaultHotkey => _defaultHotkey;
 
     public event Action<ShortcutRecorderControl>? RecordingStarting;
     public event Action<ShortcutRecorderControl>? RecordingEnded;

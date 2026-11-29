@@ -301,6 +301,23 @@
         <GradientStop Color="#00FFFFFF" Offset="0.16"/>
         <GradientStop Color="#14000000" Offset="1"/>
     </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.DangerBg" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#D2454D" Offset="0"/>
+        <GradientStop Color="#BA363E" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.DangerBgHover" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#E0555D" Offset="0"/>
+        <GradientStop Color="#CA424A" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.DangerSubtleBgHover" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#3D2429" Offset="0"/>
+        <GradientStop Color="#321E22" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Brush.DangerSubtleBorderHover" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#7E4249" Offset="0"/>
+        <GradientStop Color="#5C3036" Offset="0.28"/>
+        <GradientStop Color="#4F292E" Offset="1"/>
+    </LinearGradientBrush>
 
     <!-- =================================================================== -->
     <!-- Buttons: Primary (WCAG AA contrast), Secondary, Danger, Subtle      -->
@@ -382,14 +399,53 @@
         </Setter>
     </Style>
 
+    <!-- Solid Fluent crimson button for final destructive confirmations (dialogs) -->
     <Style x:Key="DangerButton" TargetType="Button">
-        <Setter Property="Background" Value="#14E36B70"/>
-        <Setter Property="Foreground" Value="#F49397"/>
-        <Setter Property="BorderBrush" Value="#753B40"/>
+        <Setter Property="Background" Value="{StaticResource Brush.DangerBg}"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            BorderBrush="{StaticResource Brush.PrimaryTopSheen}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.DangerBgHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#A82D34"/>
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.92"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Elevated Fluent secondary button that warms into crimson only on hover (toolbar destructive actions) -->
+    <Style x:Key="SecondaryDangerButton" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource Brush.ControlBg}"/>
+        <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.ControlBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
         <Setter Property="FontSize" Value="12.5"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="Padding" Value="14,0"/>
         <Setter Property="Height" Value="34"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -405,15 +461,17 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#2AE36B70"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.Error}"/>
-                            <Setter Property="Foreground" Value="#FFDCE0"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.DangerSubtleBgHover}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.DangerSubtleBorderHover}"/>
+                            <Setter Property="Foreground" Value="#FFE2E5"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#3EE36B70"/>
+                            <Setter TargetName="Bd" Property="Background" Value="#2B1A1D"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#512A30"/>
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.92"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.42"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

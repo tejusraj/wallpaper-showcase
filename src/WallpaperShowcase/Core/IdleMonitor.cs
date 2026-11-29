@@ -102,10 +102,10 @@ public sealed class IdleMonitor : IDisposable
 
     private void Tick()
     {
-        if (!_settings.HasPassword) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Set a password to turn on auto-start"); return; }
-        if (_controller.IsActive) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Showcase is running"); return; }
+        if (!_settings.HasPassword) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Set a password to enable Lock when away"); return; }
+        if (_controller.IsActive) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Showing wallpaper (PC locked)"); return; }
         if (_controller.IsSessionLocked) { _pill.Hide(true); SetInterval(SlowIntervalMs); SetStatus("Windows is locked"); return; }
-        if (!_settings.AutoLockEnabled) { _pill.Hide(); SetInterval(SlowIntervalMs); SetStatus("Auto-start is off"); return; }
+        if (!_settings.AutoLockEnabled) { _pill.Hide(); SetInterval(SlowIntervalMs); SetStatus("Lock when away is off"); return; }
 
         long now = Environment.TickCount64;
         if (_pausedUntilTick > now)
@@ -132,7 +132,7 @@ public sealed class IdleMonitor : IDisposable
             _cachedDetail = null;
             _activity.ResetForegroundSample();
             SetInterval(SlowIntervalMs);
-            SetStatus($"Auto-starts after {_settings.IdleMinutes} min idle");
+            SetStatus($"Locks after {_settings.IdleMinutes} min away");
             return;
         }
 
@@ -172,7 +172,7 @@ public sealed class IdleMonitor : IDisposable
         {
             _pill.Hide(true);
             SetInterval(SlowIntervalMs);
-            SetStatus("Starting showcase…");
+            SetStatus("Locking PC…");
             _controller.Start();
             return;
         }
@@ -185,11 +185,11 @@ public sealed class IdleMonitor : IDisposable
         if (liveUiOpen || remainingMs <= PreLockWarningMs + 5000)
         {
             var left = TimeSpan.FromMilliseconds(remainingMs + 999);
-            SetStatus($"Starts in {(int)left.TotalMinutes}:{left.Seconds:00} if you stay away");
+            SetStatus($"Locks in {(int)left.TotalMinutes}:{left.Seconds:00}");
         }
         else
         {
-            SetStatus($"Auto-starts after {_settings.IdleMinutes} min idle");
+            SetStatus($"Locks after {_settings.IdleMinutes} min away");
         }
 
         if (_settings.ShowPreLockCountdown && remainingMs <= PreLockWarningMs)

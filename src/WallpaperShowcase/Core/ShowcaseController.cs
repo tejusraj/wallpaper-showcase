@@ -15,7 +15,7 @@ namespace WallpaperShowcase.Core;
 /// </summary>
 public sealed class ShowcaseController
 {
-    private const int VK_RETURN = 0x0D, VK_BACK = 0x08, VK_ESCAPE = 0x1B;
+    private const int VK_RETURN = 0x0D, VK_BACK = 0x08, VK_CAPITAL = 0x14, VK_ESCAPE = 0x1B;
     private const int MaxBuffer = 256;
     private const long BufferResetMs = 20_000;
     private const long LockGiveUpMs = 4_000;
@@ -36,6 +36,8 @@ public sealed class ShowcaseController
     private long _lastKeyTick;
     private int _attempts;
     private bool _verifying;
+    private bool _pendingSubmit;
+    private bool _pendingSubmitCapsLock;
     private bool _helloActive;
     private bool _sawSecureDuringHello;
     private bool _sawSecureDesktop;
@@ -160,6 +162,7 @@ public sealed class ShowcaseController
         _transitioning = true;
         _pendingStopReason = null;
         _attempts = 0;
+        _pendingSubmit = false;
         _buffer.Clear();
         _sawSecureDesktop = false;
         _lockRequested = false;
@@ -169,6 +172,8 @@ public sealed class ShowcaseController
         ApplyKeepAwake();
         if (_settings.HideNotificationsWhileLocked) _notifications.Suppress();
         _blocker.Start();
+        // Start tamper watchdog immediately so Ctrl+Alt+Del is caught even during the enter crossfade.
+        _watch.Start();
 
         try
         {
@@ -195,7 +200,6 @@ public sealed class ShowcaseController
                 _settings.ClockShowSeconds,
                 _settings.ClockFont);
 
-        _watch.Start();
         StateChanged?.Invoke(this, EventArgs.Empty);
 
         if (_pendingStopReason is string pending)
@@ -220,10 +224,12 @@ public sealed class ShowcaseController
     {
         _transitioning = true;
         _pendingStopReason = null;
+        _pendingSubmit = false;
         _lockRequested = false;
         _watch.Stop();
         _blocker.Stop();
         _clock.Hide();
+        WrongPasswordPulse.HideImmediate();
 
         try
         {
@@ -255,6 +261,9 @@ public sealed class ShowcaseController
     {
         _lockRequested = false;
         _pendingStopReason = null;
+        _pendingSubmit = false;
+        _buffer.Clear();
+        try { WrongPasswordPulse.HideImmediate(); } catch { }
         try { SystemEvents.SessionSwitch -= _sessionHandler; } catch { }
         try { SystemEvents.DisplaySettingsChanged -= _displayHandler; } catch { }
         try { SystemEvents.PowerModeChanged -= _powerHandler; } catch { }
@@ -274,9 +283,18 @@ public sealed class ShowcaseController
     {
         if (!IsActive || _helloActive || _lockRequested) return;
 
-        if (_settings.HelloHotkey.Matches(k.VirtualKey, k.Ctrl, k.Alt, k.Shift, k.Win))
+        // Instant visual feedback when toggling Caps Lock while locked (keyboard LED stays synced too).
+        if (k.VirtualKey == VK_CAPITAL)
+        {
+            if (k.CapsLock) WrongPasswordPulse.ShowCapsLockNotice();
+            else WrongPasswordPulse.HideCapsLockNotice();
+            return;
+        }
+
+        if (!_transitioning && _settings.HelloHotkey.Matches(k.VirtualKey, k.Ctrl, k.Alt, k.Shift, k.Win))
         {
             _buffer.Clear();
+            WrongPasswordPulse.HideImmediate();
             _ = RunHelloAsync();
             return;
         }
@@ -287,23 +305,44 @@ public sealed class ShowcaseController
 
         switch (k.VirtualKey)
         {
-            case VK_RETURN: Submit(); break;
-            case VK_BACK: if (_buffer.Length > 0) _buffer.Length--; break;
+            case VK_RETURN:
+                Submit(k.CapsLock);
+                break;
+            case VK_BACK:
+                if (_buffer.Length > 0) _buffer.Length--;
+                break;
             case VK_ESCAPE:
                 _buffer.Clear();
+                _pendingSubmit = false;
                 _blocker.ResetModifiers();
+                WrongPasswordPulse.HideImmediate();
                 break;
             default:
-                if (k.Character is char c && _buffer.Length < MaxBuffer) _buffer.Append(c);
+                if (k.Character is char c && _buffer.Length < MaxBuffer)
+                {
+                    _buffer.Append(c);
+                    // Quietly warn while typing if Caps Lock is on so the user never burns attempts blindly.
+                    if (k.CapsLock) WrongPasswordPulse.ShowCapsLockNotice();
+                    else WrongPasswordPulse.HideCapsLockNotice();
+                }
                 break;
         }
     }
 
-    private void Submit()
+    private void Submit(bool capsLockOn)
     {
-        if (_verifying || _buffer.Length == 0) return;
+        if (_buffer.Length == 0) return;
+        if (_verifying)
+        {
+            // Queue fast back-to-back Enter presses instead of dropping them during PBKDF2 (~60ms).
+            _pendingSubmit = true;
+            _pendingSubmitCapsLock = capsLockOn;
+            return;
+        }
+
         var attempt = _buffer.ToString();
         _buffer.Clear();
+        _pendingSubmit = false;
         _verifying = true;
         var settings = _settings;
         Task.Run(() => settings.VerifyPassword(attempt)).ContinueWith(t =>
@@ -314,19 +353,31 @@ public sealed class ShowcaseController
                 if (!IsActive) return;
                 if (t.Status == TaskStatus.RanToCompletion && t.Result)
                 {
+                    _pendingSubmit = false;
+                    WrongPasswordPulse.HideImmediate();
                     Stop("password");
                     return;
                 }
                 _attempts++;
+                int remaining = Math.Max(0, _settings.MaxAttempts - _attempts);
                 Logger.Write($"Wrong password ({_attempts}/{_settings.MaxAttempts})");
                 if (_attempts >= _settings.MaxAttempts)
                 {
-                    _attempts = 0;
+                    // Security: keep _attempts at limit until Windows confirms SessionLock or clean unlock
+                    // so a transient LockWorkStation failure can never grant a fresh set of attempts.
+                    _pendingSubmit = false;
+                    WrongPasswordPulse.HideImmediate();
                     RequestWindowsLock("too many wrong passwords");
                 }
                 else
                 {
-                    WrongPasswordPulse.ShowBrief();
+                    WrongPasswordPulse.ShowWrongPassword(remaining, _settings.MaxAttempts, capsLockOn);
+                    if (_pendingSubmit && _buffer.Length > 0)
+                    {
+                        bool nextCaps = _pendingSubmitCapsLock;
+                        _pendingSubmit = false;
+                        Submit(nextCaps);
+                    }
                 }
             }, null);
         });
@@ -340,6 +391,7 @@ public sealed class ShowcaseController
         _helloCts = new CancellationTokenSource();
         _blocker.HelloMode = true;
         _clock.SetVisible(false);
+        WrongPasswordPulse.ShowHelloOpening();
 
         HelloOutcome outcome = HelloOutcome.Unavailable;
         try
@@ -347,7 +399,8 @@ public sealed class ShowcaseController
             outcome = await WindowsHello.VerifyGuardedAsync(
                 message: "Unlock Wallpaper Showcase",
                 stage: _stage,
-                setHelloMouseAllowed: allowed => _blocker.AllowHelloMouse = allowed,
+                setHelloMouseBounds: (allowed, rect) => _blocker.SetHelloMouseBounds(allowed, rect),
+                onDialogVisible: () => _ui.Post(_ => WrongPasswordPulse.HideHelloOpening(), null),
                 escapeToken: _helloCts.Token,
                 timeout: TimeSpan.FromSeconds(25));
         }
@@ -359,6 +412,7 @@ public sealed class ShowcaseController
         {
             _helloActive = false;
             _blocker.HelloMode = false;
+            WrongPasswordPulse.HideHelloOpening();
             _helloCts?.Dispose();
             _helloCts = null;
             _buffer.Clear();
@@ -430,8 +484,8 @@ public sealed class ShowcaseController
 
         _tickCount++;
 
-        // Every ~1s: enforce desktop stage and hide any stray notification banners.
-        if (_tickCount % 7 == 0 && !IsSessionLocked)
+        // Every ~1s: enforce desktop stage and hide any stray notification banners (skip while crossfading).
+        if (_tickCount % 7 == 0 && !IsSessionLocked && !_transitioning)
         {
             try
             {
@@ -488,7 +542,11 @@ public sealed class ShowcaseController
             case SessionSwitchReason.ConsoleDisconnect:
             case SessionSwitchReason.RemoteDisconnect:
                 IsSessionLocked = true;
+                _attempts = 0;
                 _lockRequested = false;
+                _pendingSubmit = false;
+                _buffer.Clear();
+                WrongPasswordPulse.HideImmediate();
                 break;
             case SessionSwitchReason.SessionUnlock:
             case SessionSwitchReason.ConsoleConnect:

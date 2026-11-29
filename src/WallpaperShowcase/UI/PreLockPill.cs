@@ -252,8 +252,8 @@ public sealed class PreLockPill : IDisposable
             float textX = ringX + ringSize + 14f * scale;
             float titleY = 14f * scale;
             float subY = 34f * scale;
-            g.DrawString("Showcase is about to start", _titleFont, _primaryBrush, textX, titleY);
-            g.DrawString("Move the mouse or press any key to stay", _subFont, _secondaryBrush, textX, subY);
+            g.DrawString("Locking PC to show wallpaper", _titleFont, _primaryBrush, textX, titleY);
+            g.DrawString("Move the mouse or press any key to cancel", _subFont, _secondaryBrush, textX, subY);
         }
 
         protected override void Dispose(bool disposing)

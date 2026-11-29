@@ -36,6 +36,7 @@ public sealed class DaemonApp : ApplicationContext
     private Process? _settingsProc;
     private bool _trayHintShown;
     private bool _startingSoon;
+    private bool _pendingSettingsReload;
     private string? _notifiedUpdateTag;
     private readonly System.Windows.Forms.Timer _updateTimer;
     private readonly System.Windows.Forms.Timer _trimTimer;
@@ -85,7 +86,15 @@ public sealed class DaemonApp : ApplicationContext
         _statusPub = new AppIpc.StatusPublisher();
 
         Controller = new ShowcaseController(Settings, _ui, () => ScheduleMemoryTrim(500));
-        Controller.StateChanged += (_, _) => _tray?.Refresh();
+        Controller.StateChanged += (_, _) =>
+        {
+            if (!Controller.IsActive && _pendingSettingsReload)
+            {
+                _pendingSettingsReload = false;
+                ReloadSettings();
+            }
+            _tray?.Refresh();
+        };
 
         Idle = new IdleMonitor(Settings, Controller);
         Idle.StatusChanged += () =>
@@ -121,7 +130,12 @@ public sealed class DaemonApp : ApplicationContext
         if (!trayOnly || !Settings.HasPassword)
             OpenSettings();
 
-        Task.Run(StartupManager.RefreshIfEnabled);
+        Task.Run(async () =>
+        {
+            StartupManager.RefreshIfEnabled();
+            AppSettings.WarmUpCrypto();
+            await WindowsHello.WarmUpAsync().ConfigureAwait(false);
+        });
 
         _trimTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         _trimTimer.Tick += (_, _) =>
@@ -219,6 +233,12 @@ public sealed class DaemonApp : ApplicationContext
 
     private void ReloadSettings()
     {
+        // Security: never allow hot-swapping settings.json while the PC is locked.
+        if (Controller.IsActive)
+        {
+            _pendingSettingsReload = true;
+            return;
+        }
         Settings = AppSettings.Load();
         Controller.UpdateSettings(Settings);
         Idle.UpdateSettings(Settings);
@@ -272,6 +292,13 @@ public sealed class DaemonApp : ApplicationContext
 
     public void ExitApp()
     {
+        // Security: if an external --quit signal arrives while locked, lock Windows first
+        // so the desktop can never be exposed without authenticating.
+        if (Controller.IsActive && !Controller.IsSessionLocked)
+        {
+            Logger.Write("Quit requested while locked: locking Windows first");
+            Interop.Native.LockWorkStation();
+        }
         AppIpc.Signal(AppIpc.CloseSettingsEvent);
         Controller.EmergencyStop();
         ExitThread();

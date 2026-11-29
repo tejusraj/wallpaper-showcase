@@ -76,27 +76,58 @@ public sealed class AppSettings
     {
         PasswordHash = snapshot.Hash;
         PasswordSalt = snapshot.Salt;
-        PasswordIterations = Math.Max(10_000, snapshot.Iterations);
+        PasswordIterations = Math.Max(100_000, snapshot.Iterations);
     }
 
     public bool VerifyPassword(string password)
     {
         if (!HasPassword) return false;
+        byte[]? actual = null;
         try
         {
             var salt = Convert.FromBase64String(PasswordSalt!);
             var expected = Convert.FromBase64String(PasswordHash!);
-            var actual = Derive(password, salt, PasswordIterations);
+            actual = Derive(password, salt, PasswordIterations);
             return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
         catch
         {
             return false;
         }
+        finally
+        {
+            if (actual != null) CryptographicOperations.ZeroMemory(actual);
+        }
+    }
+
+    /// <summary>
+    /// Pre-JITs PBKDF2-SHA256 and FixedTimeEquals once at startup (1 iteration, &lt;1 ms)
+    /// so the very first blind unlock after boot has zero JIT stutter.
+    /// </summary>
+    public static void WarmUpCrypto()
+    {
+        try
+        {
+            Span<byte> dummySalt = stackalloc byte[16];
+            var h = Rfc2898DeriveBytes.Pbkdf2("warmup"u8, dummySalt, 1, HashAlgorithmName.SHA256, 32);
+            _ = CryptographicOperations.FixedTimeEquals(h, h);
+            CryptographicOperations.ZeroMemory(h);
+        }
+        catch { }
     }
 
     private static byte[] Derive(string password, byte[] salt, int iterations)
-        => Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, iterations, HashAlgorithmName.SHA256, 32);
+    {
+        var pwBytes = Encoding.UTF8.GetBytes(password);
+        try
+        {
+            return Rfc2898DeriveBytes.Pbkdf2(pwBytes, salt, iterations, HashAlgorithmName.SHA256, 32);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pwBytes);
+        }
+    }
 
     // ---- Persistence -------------------------------------------------------
 
@@ -116,11 +147,7 @@ public sealed class AppSettings
                 var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions);
                 if (s != null)
                 {
-                    bool migrated = s.Normalize();
-                    if (migrated)
-                    {
-                        try { s.Save(); } catch { }
-                    }
+                    s.Normalize();
                     return s;
                 }
             }
@@ -138,13 +165,10 @@ public sealed class AppSettings
     }
 
     /// <summary>
-    /// Normalizes bounds and migrates exact legacy default shortcuts (Ctrl+Space / Alt+Space)
-    /// to Ctrl+Alt+W (showcase) and Ctrl+Shift+F12 (Hello unlock), leaving custom shortcuts untouched.
-    /// Returns true if a migration changed saved values.
+    /// Normalizes numeric bounds, enum strings, and null hotkeys without overwriting user-chosen shortcuts.
     /// </summary>
-    public bool Normalize()
+    public void Normalize()
     {
-        bool migrated = false;
         IdleMinutes = Math.Clamp(IdleMinutes, 1, 240);
         MaxAttempts = Math.Clamp(MaxAttempts, 1, 50);
         BatteryGuardPercent = Math.Clamp(BatteryGuardPercent, 5, 80);
@@ -158,22 +182,6 @@ public sealed class AppSettings
         HelloHotkey ??= DefaultHelloHotkey;
         ShowcaseHotkey ??= DefaultShowcaseHotkey;
 
-        if (IsLegacyDefaultShortcut(ShowcaseHotkey))
-        {
-            ShowcaseHotkey = DefaultShowcaseHotkey;
-            migrated = true;
-        }
-        if (IsLegacyDefaultShortcut(HelloHotkey))
-        {
-            HelloHotkey = DefaultHelloHotkey;
-            migrated = true;
-        }
-
-        if (PasswordIterations < 10_000) PasswordIterations = 210_000;
-        return migrated;
+        if (PasswordIterations < 100_000) PasswordIterations = 210_000;
     }
-
-    private static bool IsLegacyDefaultShortcut(Hotkey hk) =>
-        hk.Matches(ShortcutValidator.VK_SPACE, ctrl: true, alt: false, shift: false, win: false) ||
-        hk.Matches(ShortcutValidator.VK_SPACE, ctrl: false, alt: true, shift: false, win: false);
 }

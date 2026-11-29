@@ -31,8 +31,8 @@ public static class Strings
     public const string SaveTooltipChecking = "Checking password…";
 
     // Password status & toasts
-    public const string PasswordProtectionOn = "Password protection: On";
-    public const string PasswordProtectionOff = "Password protection: Off";
+    public const string PasswordProtectionOn = "PC protected · password set";
+    public const string PasswordProtectionOff = "Not protected · no password set";
     public const string ToastPasswordSaved = "Password saved";
     public const string ToastPasswordRemoved = "Password removed";
     public const string ToastPasswordRestored = "Password restored";
@@ -40,23 +40,22 @@ public static class Strings
     // Remove password dialog
     public const string RemoveDialogTitle = "Remove unlock password?";
     public const string RemoveDialogBodyBase =
-        "Removing your unlock password turns off showcase lock protection and disables automatic idle lock until you set a new password. " +
-        "Wallpaper Showcase requires an unlock password as a reliable fallback alongside Windows Hello.";
+        "PC protection and Lock when away will turn off until you set a new password.";
     public const string RemoveDialogHelloWarning =
-        "Windows Hello is not ready on this PC, so your PC cannot be protected by the showcase until you set a password again.";
+        "Windows Hello isn't set up on this PC, so your PC won't be protected until you create a new password.";
     public const string RemoveDialogWrongPassword = "Current password is incorrect.";
     public const string RemoveDialogEnterCurrent = "Enter your current password to confirm removal.";
     public const string RemoveDialogHelloVerified = "Identity verified with Windows Hello.";
 
     // Test unlock dialog
     public const string TestUnlockTitle = "Test unlock password";
-    public const string TestUnlockSubtitle = "Type your saved unlock password below to verify it without locking your PC.";
-    public const string TestUnlockMatched = "Password verified. This will unlock your showcase.";
+    public const string TestUnlockSubtitle = "Enter your saved password to verify it without locking your PC.";
+    public const string TestUnlockMatched = "Password verified. This will unlock your PC.";
     public const string TestUnlockWrong = "Incorrect password. Try again.";
 
     // Shortcut editor & validation
-    public const string ShortcutRowStartShowcase = "Start showcase";
-    public const string ShortcutRowHelloUnlock = "Unlock with Windows Hello";
+    public const string ShortcutRowStartShowcase = "Show Wallpaper";
+    public const string ShortcutRowHelloUnlock = "Unlock PC";
     public const string ShortcutRecordingPlaceholder = "Press your new shortcut";
     public const string ShortcutRecordingHelper = "Hold Ctrl, Alt or Shift, then press a key. Esc to cancel.";
     public const string ShortcutRecordingAccessibleName = "Recording shortcut. Press the new key combination.";
@@ -65,7 +64,7 @@ public static class Strings
     public const string ShortcutBlockedSystem = "Windows already uses this combo.";
     public static string ShortcutDuplicateApp(string otherRowName) => $"Already used by {otherRowName}.";
     public const string ShortcutShiftPrintableOnly = "Pick a combo with Ctrl or Alt too.";
-    public const string ShortcutInUseExternal = "Another app is using this shortcut. Try a different one.";
+    public const string ShortcutInUseExternal = "Windows or another app is already using this shortcut. Try a different one.";
     public const string ShortcutSaved = "Shortcut saved";
     public const string ShortcutResetToast = "Shortcut reset";
     public static string ShortcutDefaultHint(string shortcutLabel) => $"Default: {shortcutLabel}";

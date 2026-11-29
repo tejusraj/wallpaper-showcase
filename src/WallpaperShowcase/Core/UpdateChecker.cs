@@ -24,7 +24,7 @@ public static class UpdateChecker
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 2, 0);
+            return v != null ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 2, 1);
         }
     }
 
@@ -80,12 +80,27 @@ public static class UpdateChecker
         }
     }
 
+    private static bool IsTrustedGitHubUrl(string url, bool allowAssetHosts)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+        string host = uri.Host;
+        if (string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase)) return true;
+        if (allowAssetHosts && (string.Equals(host, "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        return false;
+    }
+
     /// <summary>Downloads the Setup installer to %TEMP% with progress reporting and launches a silent upgrade.</summary>
     public static async Task<bool> DownloadAndInstallAsync(UpdateInfo info, Action<int> onPercent, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(info.SetupDownloadUrl))
+        if (!IsTrustedGitHubUrl(info.SetupDownloadUrl, allowAssetHosts: true))
         {
-            try { Process.Start(new ProcessStartInfo(info.ReleasePageUrl) { UseShellExecute = true }); } catch { }
+            if (IsTrustedGitHubUrl(info.ReleasePageUrl, allowAssetHosts: false))
+            {
+                try { Process.Start(new ProcessStartInfo(info.ReleasePageUrl) { UseShellExecute = true }); } catch { }
+            }
             return false;
         }
 

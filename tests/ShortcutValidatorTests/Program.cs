@@ -47,19 +47,17 @@ internal static class Program
             AssertEq(Strings.ShortcutNeedModifier, r12.Message);
         });
 
-        Run("Blocked system combos all return Windows error", () =>
+        Run("Critical Windows system combos still return Windows error", () =>
         {
             ShortcutKeys[] blocked =
             [
-                new(false, true,  false, false, ShortcutValidator.VK_SPACE),  // Alt+Space
-                new(true,  false, false, false, ShortcutValidator.VK_SPACE),  // Ctrl+Space
                 new(false, true,  false, false, ShortcutValidator.VK_TAB),    // Alt+Tab
+                new(false, true,  true,  false, ShortcutValidator.VK_TAB),    // Alt+Shift+Tab
                 new(false, true,  false, false, ShortcutValidator.VK_F4),     // Alt+F4
                 new(true,  true,  false, false, ShortcutValidator.VK_DELETE), // Ctrl+Alt+Del
                 new(false, false, false, true,  'L'),                         // Win+L
-                new(false, false, false, true,  'D'),                         // Win+D
                 new(true,  false, true,  false, ShortcutValidator.VK_ESCAPE), // Ctrl+Shift+Esc
-                new(false, false, false, true,  '1'),                         // Win+1 (OS taskbar)
+                new(true,  false, false, false, ShortcutValidator.VK_ESCAPE), // Ctrl+Esc
             ];
             foreach (var combo in blocked)
             {
@@ -67,6 +65,25 @@ internal static class Program
                 AssertEq(false, r.Ok);
                 AssertEq(Strings.ShortcutBlockedSystem, r.Message);
             }
+        });
+
+        Run("Ctrl+Space and Alt+Space are allowed cleanly", () =>
+        {
+            var ctrlSpace = new ShortcutKeys(true, false, false, false, ShortcutValidator.VK_SPACE);
+            var altSpace = new ShortcutKeys(false, true, false, false, ShortcutValidator.VK_SPACE);
+
+            var rShowcase = ShortcutValidator.ValidateShortcut(ctrlSpace, altSpace.ToHotkey(), Strings.ShortcutRowHelloUnlock);
+            AssertEq(true, rShowcase.Ok);
+            AssertEq("", rShowcase.Message);
+
+            var rHello = ShortcutValidator.ValidateShortcut(altSpace, ctrlSpace.ToHotkey(), Strings.ShortcutRowStartShowcase);
+            AssertEq(true, rHello.Ok);
+            AssertEq("", rHello.Message);
+
+            // Still rejects setting the same shortcut on both rows
+            var rDup = ShortcutValidator.ValidateShortcut(ctrlSpace, ctrlSpace.ToHotkey(), Strings.ShortcutRowStartShowcase);
+            AssertEq(false, rDup.Ok);
+            AssertEq("Already used by Show Wallpaper.", rDup.Message);
         });
 
         Run("Shift + single letter or digit alone is rejected", () =>
@@ -99,13 +116,13 @@ internal static class Program
                 new ShortcutKeys(true, false, true, false, 0x7B), // Ctrl+Shift+F12
                 defaultHello, Strings.ShortcutRowHelloUnlock);
             AssertEq(false, r1.Ok);
-            AssertEq("Already used by Unlock with Windows Hello.", r1.Message);
+            AssertEq("Already used by Unlock PC.", r1.Message);
 
             var r2 = ShortcutValidator.ValidateShortcut(
                 new ShortcutKeys(true, true, false, false, 'W'), // Ctrl+Alt+W
                 defaultShowcase, Strings.ShortcutRowStartShowcase);
             AssertEq(false, r2.Ok);
-            AssertEq("Already used by Start showcase.", r2.Message);
+            AssertEq("Already used by Show Wallpaper.", r2.Message);
         });
 
         Run("Valid combos pass cleanly", () =>
@@ -142,23 +159,23 @@ internal static class Program
             AssertEq("W", Hotkey.KeyName('W'));
         });
 
-        Run("Legacy default migration updates ONLY exact Ctrl+Space / Alt+Space and preserves custom shortcuts", () =>
+        Run("AppSettings.Normalize preserves saved Ctrl+Space, Alt+Space, and custom shortcuts", () =>
         {
-            var legacy = new AppSettings
+            var spaceCombos = new AppSettings
             {
                 ShowcaseHotkey = new Hotkey(ctrl: true, alt: false, shift: false, key: ShortcutValidator.VK_SPACE),
                 HelloHotkey = new Hotkey(ctrl: false, alt: true, shift: false, key: ShortcutValidator.VK_SPACE),
             };
-            AssertEq(true, legacy.Normalize());
-            AssertEq("Ctrl + Alt + W", legacy.ShowcaseHotkey.ToString());
-            AssertEq("Ctrl + Shift + F12", legacy.HelloHotkey.ToString());
+            spaceCombos.Normalize();
+            AssertEq("Ctrl + Space", spaceCombos.ShowcaseHotkey.ToString());
+            AssertEq("Alt + Space", spaceCombos.HelloHotkey.ToString());
 
             var custom = new AppSettings
             {
                 ShowcaseHotkey = new Hotkey(ctrl: true, alt: true, shift: false, key: 'K'),
                 HelloHotkey = new Hotkey(ctrl: true, alt: true, shift: false, key: 'H'),
             };
-            AssertEq(false, custom.Normalize());
+            custom.Normalize();
             AssertEq("Ctrl + Alt + K", custom.ShowcaseHotkey.ToString());
             AssertEq("Ctrl + Alt + H", custom.HelloHotkey.ToString());
         });

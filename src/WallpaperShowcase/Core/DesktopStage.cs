@@ -314,7 +314,8 @@ public sealed class DesktopStage
         foreach (var id in CursorIds)
         {
             var blank = Native.CreateCursor(hInst, 0, 0, 32, 32, and, xor);
-            if (blank != IntPtr.Zero) Native.SetSystemCursor(blank, id);
+            if (blank != IntPtr.Zero && !Native.SetSystemCursor(blank, id))
+                Native.DestroyCursor(blank);
         }
         _cursorsHidden = true;
     }

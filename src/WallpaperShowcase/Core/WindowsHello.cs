@@ -13,7 +13,7 @@ public enum HelloOutcome
     Verified,
     /// <summary>User pressed Esc, clicked Cancel, or dialog timed out — return to clean locked wallpaper.</summary>
     Canceled,
-    /// <summary>Focus moved to another process (e.g. Win key / Start Menu tamper) while Hello was open — lock Windows.</summary>
+    /// <summary>Retries exhausted or security violation — fall back to Windows lock screen.</summary>
     Tampered,
     Unavailable,
 }
@@ -23,6 +23,16 @@ public static class WindowsHello
     private const string CredDialogClass = "Credential Dialog Xaml Host";
     private const int VK_ESCAPE = 0x1B;
     private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
+
+    /// <summary>
+    /// Pre-loads WinRT activation metadata and queries Windows Hello availability once on daemon
+    /// startup so the first unlock prompt after boot opens smoothly with minimal cold-start latency.
+    /// </summary>
+    public static async Task WarmUpAsync()
+    {
+        try { _ = await UserConsentVerifier.CheckAvailabilityAsync().AsTask().ConfigureAwait(false); }
+        catch { }
+    }
 
     public static async Task<(bool Available, string Message)> GetAvailabilityAsync()
     {
@@ -69,14 +79,15 @@ public static class WindowsHello
     }
 
     /// <summary>
-    /// Opens Windows Hello with zero WPF dependency and zero pre-check lag, forces foreground focus,
-    /// confines the cursor strictly inside the Hello dialog, lets Esc cleanly dismiss Hello back to the
-    /// locked wallpaper (even if stuck), and returns Tampered if Win/Start Menu or an external window steals focus.
+    /// Opens Windows Hello with zero WPF dependency and throttled focus management (never hammers
+    /// AttachThreadInput), confines cursor and mouse-hook clicks strictly inside the Hello dialog,
+    /// lets Esc dismiss cleanly at any moment, and dismisses back to locked wallpaper on focus loss.
     /// </summary>
-    public static async Task<HelloOutcome> VerifyGuardedAsync(
+    internal static async Task<HelloOutcome> VerifyGuardedAsync(
         string message,
         DesktopStage stage,
-        Action<bool> setHelloMouseAllowed,
+        Action<bool, Native.RECT> setHelloMouseBounds,
+        Action onDialogVisible,
         CancellationToken escapeToken,
         TimeSpan timeout)
     {
@@ -97,7 +108,11 @@ public static class WindowsHello
 
         int userEscaped = 0; // accessed across hook & UI threads via Volatile
         bool credFocusedOnce = false;
+        bool notifiedVisible = false;
         long focusLostTick = 0;
+        long lastForegroundAttemptTick = 0;
+        long lastEnforceTick = 0;
+        int foregroundAttempts = 0;
         long startTick = Environment.TickCount64;
         var cancelWait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -124,11 +139,19 @@ public static class WindowsHello
             var task = op.AsTask();
             _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
 
-            guard = new System.Windows.Forms.Timer { Interval = 50 };
+            // Fast 25 ms polling only until Hello appears & receives focus (instant cursor unlock),
+            // then relaxes to 100 ms so it adds near-zero CPU/input overhead during biometric/PIN entry.
+            guard = new System.Windows.Forms.Timer { Interval = 25 };
             guard.Tick += (_, _) =>
             {
                 if (task.IsCompleted) return;
-                stage.EnforceDuringHello();
+                long now = Environment.TickCount64;
+
+                if (now - lastEnforceTick >= 250)
+                {
+                    lastEnforceTick = now;
+                    stage.EnforceDuringHello();
+                }
 
                 if ((Native.GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0
                     || (Native.GetAsyncKeyState(VK_LWIN) & 0x8000) != 0
@@ -140,13 +163,17 @@ public static class WindowsHello
                 }
 
                 var credHwnd = Native.FindWindow(CredDialogClass, null);
-                long now = Environment.TickCount64;
                 long elapsed = now - startTick;
 
                 if (credHwnd != IntPtr.Zero && Native.IsWindowVisible(credHwnd))
                 {
-                    Native.GetWindowThreadProcessId(credHwnd, out uint credPid);
+                    if (!notifiedVisible)
+                    {
+                        notifiedVisible = true;
+                        try { onDialogVisible(); } catch { }
+                    }
 
+                    Native.GetWindowThreadProcessId(credHwnd, out uint credPid);
                     var fg = Native.GetForegroundWindow();
                     uint fgPid = 0;
                     if (fg != IntPtr.Zero) Native.GetWindowThreadProcessId(fg, out fgPid);
@@ -156,11 +183,11 @@ public static class WindowsHello
                     if (credHasFocus && Native.GetWindowRect(credHwnd, out var rect) && rect.Right - rect.Left > 20 && rect.Bottom - rect.Top > 20)
                     {
                         stage.ShowCursorsConfinedTo(rect);
-                        setHelloMouseAllowed(true);
+                        setHelloMouseBounds(true, rect);
                     }
                     else
                     {
-                        setHelloMouseAllowed(false);
+                        setHelloMouseBounds(false, default);
                         stage.RehideCursorsAndClamp();
                     }
 
@@ -170,10 +197,18 @@ public static class WindowsHello
                         {
                             credFocusedOnce = true;
                             focusLostTick = 0;
+                            if (guard.Interval != 100) guard.Interval = 100;
                         }
-                        else if (elapsed < 2200)
+                        else if (elapsed < 4500)
                         {
-                            ForceForeground(credHwnd);
+                            // Gently nudge foreground at most once every 320 ms (max 4 times) so we NEVER
+                            // hammer AttachThreadInput on CredentialUIBroker's XAML animation thread.
+                            if (foregroundAttempts < 4 && now - lastForegroundAttemptTick >= 320)
+                            {
+                                lastForegroundAttemptTick = now;
+                                foregroundAttempts++;
+                                ForceForeground(credHwnd);
+                            }
                         }
                         else
                         {
@@ -191,10 +226,8 @@ public static class WindowsHello
                         {
                             focusLostTick = now;
                         }
-                        else if (now - focusLostTick >= 150)
+                        else if (now - focusLostTick >= 180)
                         {
-                            // Focus moved outside Windows Hello (e.g. Win key / Start Menu):
-                            // dismiss Hello cleanly back to the locked wallpaper instead of forcing Win+L.
                             Volatile.Write(ref userEscaped, 1);
                             DismissHelloWindow();
                         }
@@ -202,10 +235,10 @@ public static class WindowsHello
                 }
                 else if (credFocusedOnce)
                 {
-                    setHelloMouseAllowed(false);
+                    setHelloMouseBounds(false, default);
                     stage.RehideCursorsAndClamp();
                 }
-                else if (elapsed > 3500)
+                else if (elapsed > 5000)
                 {
                     Volatile.Write(ref userEscaped, 1);
                     DismissHelloWindow();
@@ -245,7 +278,7 @@ public static class WindowsHello
         {
             guard?.Stop();
             guard?.Dispose();
-            setHelloMouseAllowed(false);
+            setHelloMouseBounds(false, default);
             stage.RehideCursorsAndClamp();
             try { host.Close(); } catch { }
         }

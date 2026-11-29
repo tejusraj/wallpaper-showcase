@@ -8,7 +8,7 @@ When you go idle (or hit your shortcut), it hides your open windows, desktop ico
 
 ## Download & Install
 
-1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.2.0.exe`**.
+1. Head to the [**Releases page**](https://github.com/tejusraj/wallpaper-showcase/releases/latest) and download **`WallpaperShowcase-Setup-1.2.1.exe`**.
 2. Run the installer *(if Windows SmartScreen shows "Windows protected your PC" because the app is open-source and unsigned, click **More info → Run anyway**)*.
 3. Pick any drive or folder you want, choose Desktop/Startup shortcuts, and click **Install**.
 4. Open **Wallpaper Showcase**, set your unlock password, and click **Close to tray**.
@@ -18,8 +18,8 @@ When you go idle (or hit your shortcut), it hides your open windows, desktop ico
 ## What It Does
 
 - **Pure animated wallpaper** — minimizes your apps, hides desktop icons and taskbars across all monitors, and hides the cursor while Wallpaper Engine keeps animating at full speed.
-- **Blind password unlock** — nothing pops up while locked. Just type your password (Numpad works too) and hit `Enter` to get right back to your desktop.
-- **Fingerprint & PIN unlock (Windows Hello)** — press your secret shortcut (`Ctrl + Shift + F12` by default) to pull up Windows Hello. Press `Esc` or `Win` anytime to close it cleanly back to your wallpaper.
+- **Blind password unlock with Caps Lock & attempts feedback** — nothing pops up while locked. Just type your password (Numpad works too) and hit `Enter` to unlock, with live physical Caps Lock LED sync and subtle frosted-glass feedback if Caps Lock is on or an attempt is wrong.
+- **Fast fingerprint & PIN unlock (Windows Hello)** — press your **Unlock PC** shortcut (`Ctrl + Shift + F12` by default, fully customizable including `Ctrl + Space` / `Alt + Space`) to pull up Windows Hello. Press `Esc` or `Win` anytime to close it cleanly back to your wallpaper.
 - **Built-in updates** — quietly checks GitHub Releases for new versions and lets you upgrade in one click while keeping your settings and password intact.
 - **Always-working `Win + L` backup & `Ctrl + Alt + Del` safety** — `Win + L` always locks Windows immediately as a backup. Too many wrong passwords or `Ctrl + Alt + Del` also drops straight to the normal Windows lock screen.
 - **Knows when you're actually watching something** — pauses auto-lock automatically if a video or call is playing (even in a regular browser tab), if another app is playing audio (ignoring Wallpaper Engine's own music), or if the app in front of you is busy working. Also shows a quiet 10-second corner countdown before locking so a quick mouse nudge cancels it.
@@ -52,7 +52,7 @@ In **Wallpaper Engine › Settings › Performance**, set **Other application fo
 You'll need the **.NET 10 SDK** (and **Inno Setup 6** if you also want the setup installer):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.2.0
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.2.1
 ```
 
 Your setup installer and portable `.exe` will end up in the `release\` folder.

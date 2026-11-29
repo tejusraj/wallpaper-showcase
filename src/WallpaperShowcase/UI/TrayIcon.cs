@@ -47,8 +47,8 @@ public sealed class TrayIcon : IDisposable
         if (string.IsNullOrEmpty(state))
         {
             if (!_app.Settings.HasPassword) state = "Set a password to enable";
-            else if (!_app.Settings.AutoLockEnabled) state = "Auto-start off";
-            else state = $"Auto-starts after {_app.Settings.IdleMinutes} min idle";
+            else if (!_app.Settings.AutoLockEnabled) state = "Lock when away is off";
+            else state = $"Locks after {_app.Settings.IdleMinutes} min away";
         }
         var text = "Wallpaper Showcase\n" + state;
         _icon.Text = text.Length > 127 ? text[..127] : text;
@@ -90,7 +90,7 @@ public sealed class TrayIcon : IDisposable
             return item;
         }
 
-        menu.Items.Add(MakeItem("Start showcase", () => _app.StartShowcaseSoon(),
+        menu.Items.Add(MakeItem("Show Wallpaper", () => _app.StartShowcaseSoon(),
             enabled: _app.Settings.HasPassword, bold: true, shortcut: _app.Settings.ShowcaseHotkey.ToString()));
         menu.Items.Add(new ToolStripSeparator());
 
@@ -100,13 +100,13 @@ public sealed class TrayIcon : IDisposable
         if (currentlyPaused)
         {
             string label = _app.Idle.StatusText.StartsWith("Paused", StringComparison.Ordinal)
-                ? $"Resume auto-start ({_app.Idle.StatusText})"
-                : "Resume auto-start";
+                ? $"Resume Lock when away ({_app.Idle.StatusText})"
+                : "Resume Lock when away";
             menu.Items.Add(MakeItem(label, () => { _app.Idle.ResumeAutoStart(); Refresh(); }, enabled: autoEnabled));
         }
         else
         {
-            menu.Items.Add(MakeItem("Pause for 1 hour", () => { _app.Idle.PauseFor(TimeSpan.FromHours(1)); Refresh(); }, enabled: autoEnabled));
+            menu.Items.Add(MakeItem("Pause Lock when away (1 hr)", () => { _app.Idle.PauseFor(TimeSpan.FromHours(1)); Refresh(); }, enabled: autoEnabled));
         }
 
         menu.Items.Add(new ToolStripSeparator());
