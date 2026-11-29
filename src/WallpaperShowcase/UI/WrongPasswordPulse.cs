@@ -17,7 +17,7 @@ namespace WallpaperShowcase.UI;
 /// </summary>
 public static class WrongPasswordPulse
 {
-    private enum PillKind { Error, CapsLock, HelloOpening }
+    private enum PillKind { Error, CapsLock, Warning, HelloOpening }
 
     private static FeedbackPillForm? _active;
 
@@ -49,6 +49,18 @@ public static class WrongPasswordPulse
     public static void ShowHelloOpening()
     {
         ShowInternal(PillKind.HelloOpening, "Opening Windows Hello…", "", 0, 0, capsBadge: false, shake: false, holdMs: 5000);
+    }
+
+    /// <summary>Updates the frosted status pill when automatically refreshing a stalled Windows Hello prompt.</summary>
+    public static void ShowHelloRefreshing()
+    {
+        ShowInternal(PillKind.HelloOpening, "Refreshing Windows Hello…", "", 0, 0, capsBadge: false, shake: false, holdMs: 5000);
+    }
+
+    /// <summary>Shows a calm fallback notice if Windows Hello is offline or stayed stuck after refreshing.</summary>
+    public static void ShowHelloUnavailable()
+    {
+        ShowInternal(PillKind.Warning, "Windows Hello unavailable", "Type password to unlock", 0, 0, capsBadge: false, shake: false, holdMs: 2400);
     }
 
     /// <summary>Smoothly dismisses the Windows Hello opening pill once the OS prompt is visible.</summary>
@@ -238,7 +250,7 @@ public static class WrongPasswordPulse
                 PillKind.Error => remainingAttempts <= 1
                     ? Color.FromArgb(255, 0xF2, 0x64, 0x6B)
                     : Color.FromArgb(255, 0xE8, 0x72, 0x77),
-                PillKind.CapsLock => Color.FromArgb(255, 0xED, 0xB4, 0x58),
+                PillKind.CapsLock or PillKind.Warning => Color.FromArgb(255, 0xED, 0xB4, 0x58),
                 _ => WinTheme.Shade(WinTheme.Accent, 0.28),
             };
 
@@ -301,7 +313,7 @@ public static class WrongPasswordPulse
                         g.FillEllipse(sepBrush, x, cy - sepW / 2f, sepW, sepW);
                     x += sepW + sepGap;
 
-                    Color secCol = remainingAttempts <= 1
+                    Color secCol = kind == PillKind.Error && remainingAttempts <= 1
                         ? Color.FromArgb(245, 0xF8, 0x9C, 0xA0)
                         : Color.FromArgb(215, 0xB2, 0xBC, 0xC9);
                     using (var secBrush = new SolidBrush(secCol))
@@ -385,9 +397,19 @@ public static class WrongPasswordPulse
                 g.DrawLine(pen, cx, cy - r, cx, cy + r * 0.85f);
                 g.DrawLine(pen, cx - r * 0.7f, cy + r * 1.15f, cx + r * 0.7f, cy + r * 1.15f);
             }
+            else if (kind == PillKind.Warning)
+            {
+                // Crisp minimal exclamation mark for offline/unavailable fallback notices
+                float r = size * 0.28f;
+                using var pen = new Pen(accent, 1.9f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLine(pen, cx, cy - r, cx, cy + r * 0.25f);
+                using var dot = new SolidBrush(accent);
+                float d = 2.1f * s;
+                g.FillEllipse(dot, cx - d / 2f, cy + r * 0.72f, d, d);
+            }
             else
             {
-                // Clean glowing pulse dot for Windows Hello opening
+                // Clean glowing pulse dot for Windows Hello opening / refreshing
                 float d = size * 0.52f;
                 using var dot = new SolidBrush(accent);
                 g.FillEllipse(dot, cx - d / 2f, cy - d / 2f, d, d);

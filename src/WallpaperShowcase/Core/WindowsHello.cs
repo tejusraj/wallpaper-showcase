@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,22 +12,37 @@ namespace WallpaperShowcase.Core;
 public enum HelloOutcome
 {
     Verified,
-    /// <summary>User pressed Esc, clicked Cancel, or dialog timed out — return to clean locked wallpaper.</summary>
+    /// <summary>User pressed Esc, clicked Cancel, or focus shifted — return cleanly to locked wallpaper.</summary>
     Canceled,
     /// <summary>Retries exhausted or security violation — fall back to Windows lock screen.</summary>
     Tampered,
+    /// <summary>Windows Hello is unavailable, offline, or stayed unresponsive even after refreshing.</summary>
     Unavailable,
 }
 
 public static class WindowsHello
 {
     private const string CredDialogClass = "Credential Dialog Xaml Host";
+    private const string BrokerProcessName = "CredentialUIBroker";
     private const int VK_ESCAPE = 0x1B;
     private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
 
+    private const long OpenStuckTimeoutMs = 2_400;
+    private const long HungDialogTimeoutMs = 1_200;
+    private const long FocusStuckTimeoutMs = 3_800;
+
+    private enum AttemptStatus
+    {
+        Verified,
+        Canceled,
+        Tampered,
+        Unavailable,
+        StuckOrBusy,
+    }
+
     /// <summary>
-    /// Pre-loads WinRT activation metadata and queries Windows Hello availability once on daemon
-    /// startup so the first unlock prompt after boot opens smoothly with minimal cold-start latency.
+    /// Pre-loads WinRT activation metadata and queries Windows Hello availability once on startup
+    /// (and after waking from sleep) so unlock prompts open smoothly with minimal cold-start latency.
     /// </summary>
     public static async Task WarmUpAsync()
     {
@@ -57,33 +73,109 @@ public static class WindowsHello
 
     public static async Task<bool> TestForHandleAsync(IntPtr ownerHwnd, string message, TimeSpan timeout)
     {
-        try
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            ForceForeground(ownerHwnd);
-            var op = UserConsentVerifierInterop.RequestVerificationForWindowAsync(ownerHwnd, message);
-            var task = op.AsTask();
-            _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            var finished = await Task.WhenAny(task, Task.Delay(timeout));
-            if (finished != task)
+            try
             {
-                try { op.Cancel(); } catch { }
+                ForceForeground(ownerHwnd);
+                var op = UserConsentVerifierInterop.RequestVerificationForWindowAsync(ownerHwnd, message);
+                var task = op.AsTask();
+                _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                var finished = await Task.WhenAny(task, Task.Delay(timeout));
+                if (finished != task)
+                {
+                    try { op.Cancel(); } catch { }
+                    await EnsureCredDialogRemovedAsync(forceKillBroker: true);
+                    return false;
+                }
+
+                var result = task.Result;
+                if (result == UserConsentVerificationResult.Verified) return true;
+                if (result == UserConsentVerificationResult.DeviceBusy && attempt == 0)
+                {
+                    Logger.Write("Hello test busy — refreshing CredentialUIBroker and retrying");
+                    await ResetStuckBrokerAsync();
+                    continue;
+                }
                 return false;
             }
-            return task.Result == UserConsentVerificationResult.Verified;
+            catch (Exception ex)
+            {
+                Logger.Write("Hello test error: " + ex.Message);
+                if (attempt == 0)
+                {
+                    await ResetStuckBrokerAsync();
+                    continue;
+                }
+                return false;
+            }
         }
-        catch (Exception ex)
-        {
-            Logger.Write("Hello test error: " + ex.Message);
-            return false;
-        }
+        return false;
     }
 
     /// <summary>
-    /// Opens Windows Hello with zero WPF dependency and throttled focus management (never hammers
-    /// AttachThreadInput), confines cursor and mouse-hook clicks strictly inside the Hello dialog,
-    /// lets Esc dismiss cleanly at any moment, and dismisses back to locked wallpaper on focus loss.
+    /// Opens Windows Hello with self-healing recovery:
+    /// - Clears any orphaned/stuck Hello window before opening.
+    /// - Detects if Windows Hello stalls on open, hangs (IsHungAppWindow), or reports DeviceBusy,
+    ///   automatically resets CredentialUIBroker once, and retries seamlessly.
+    /// - Guarantees any zombie Hello dialog is completely removed on Esc, cancel, timeout, or offline failure
+    ///   so it never stays frozen over your wallpaper.
     /// </summary>
     internal static async Task<HelloOutcome> VerifyGuardedAsync(
+        string message,
+        DesktopStage stage,
+        Action<bool, Native.RECT> setHelloMouseBounds,
+        Action onDialogVisible,
+        Action onRefreshing,
+        CancellationToken escapeToken,
+        TimeSpan timeout)
+    {
+        // Pre-flight: if an orphaned Credential Dialog Xaml Host is still lingering from a prior stall, clear it first.
+        var existing = Native.FindWindow(CredDialogClass, null);
+        if (existing != IntPtr.Zero)
+        {
+            Logger.Write("Found stale Windows Hello window before open — resetting broker");
+            await ResetStuckBrokerAsync();
+            if (escapeToken.IsCancellationRequested) return HelloOutcome.Canceled;
+        }
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            var status = await RunSingleGuardedAttemptAsync(
+                message, stage, setHelloMouseBounds, onDialogVisible, escapeToken, timeout);
+
+            switch (status)
+            {
+                case AttemptStatus.Verified:
+                    return HelloOutcome.Verified;
+                case AttemptStatus.Canceled:
+                    return HelloOutcome.Canceled;
+                case AttemptStatus.Tampered:
+                    return HelloOutcome.Tampered;
+                case AttemptStatus.Unavailable:
+                    return HelloOutcome.Unavailable;
+                case AttemptStatus.StuckOrBusy:
+                    if (escapeToken.IsCancellationRequested) return HelloOutcome.Canceled;
+                    if (attempt == 0)
+                    {
+                        Logger.Write("Windows Hello stalled or busy — refreshing broker and retrying once");
+                        try { onRefreshing(); } catch { }
+                        setHelloMouseBounds(false, default);
+                        stage.RehideCursorsAndClamp();
+                        await ResetStuckBrokerAsync();
+                        if (escapeToken.IsCancellationRequested) return HelloOutcome.Canceled;
+                        continue;
+                    }
+                    Logger.Write("Windows Hello still unresponsive after refresh — falling back to password");
+                    await EnsureCredDialogRemovedAsync(forceKillBroker: true);
+                    return HelloOutcome.Unavailable;
+            }
+        }
+
+        return HelloOutcome.Unavailable;
+    }
+
+    private static async Task<AttemptStatus> RunSingleGuardedAttemptAsync(
         string message,
         DesktopStage stage,
         Action<bool, Native.RECT> setHelloMouseBounds,
@@ -106,10 +198,12 @@ public static class WindowsHello
         var hostHwnd = host.Handle;
         ForceForeground(hostHwnd);
 
-        int userEscaped = 0; // accessed across hook & UI threads via Volatile
+        int userEscaped = 0;
+        int stuckDetected = 0;
         bool credFocusedOnce = false;
         bool notifiedVisible = false;
         long focusLostTick = 0;
+        long hungSinceTick = 0;
         long lastForegroundAttemptTick = 0;
         long lastEnforceTick = 0;
         int foregroundAttempts = 0;
@@ -139,8 +233,7 @@ public static class WindowsHello
             var task = op.AsTask();
             _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
 
-            // Fast 25 ms polling only until Hello appears & receives focus (instant cursor unlock),
-            // then relaxes to 100 ms so it adds near-zero CPU/input overhead during biometric/PIN entry.
+            // Fast 25 ms polling until Hello appears & receives focus, then relaxes to 100 ms.
             guard = new System.Windows.Forms.Timer { Interval = 25 };
             guard.Tick += (_, _) =>
             {
@@ -167,6 +260,22 @@ public static class WindowsHello
 
                 if (credHwnd != IntPtr.Zero && Native.IsWindowVisible(credHwnd))
                 {
+                    // Detect a frozen/unresponsive Windows Hello dialog and trigger automatic refresh.
+                    if (Native.IsHungAppWindow(credHwnd))
+                    {
+                        if (hungSinceTick == 0) hungSinceTick = now;
+                        else if (now - hungSinceTick >= HungDialogTimeoutMs)
+                        {
+                            Volatile.Write(ref stuckDetected, 1);
+                            DismissHelloWindow();
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        hungSinceTick = 0;
+                    }
+
                     if (!notifiedVisible)
                     {
                         notifiedVisible = true;
@@ -199,10 +308,8 @@ public static class WindowsHello
                             focusLostTick = 0;
                             if (guard.Interval != 100) guard.Interval = 100;
                         }
-                        else if (elapsed < 4500)
+                        else if (elapsed < FocusStuckTimeoutMs)
                         {
-                            // Gently nudge foreground at most once every 320 ms (max 4 times) so we NEVER
-                            // hammer AttachThreadInput on CredentialUIBroker's XAML animation thread.
                             if (foregroundAttempts < 4 && now - lastForegroundAttemptTick >= 320)
                             {
                                 lastForegroundAttemptTick = now;
@@ -212,7 +319,8 @@ public static class WindowsHello
                         }
                         else
                         {
-                            Volatile.Write(ref userEscaped, 1);
+                            // Visible but never accepted focus — stuck broker, refresh it!
+                            Volatile.Write(ref stuckDetected, 1);
                             DismissHelloWindow();
                         }
                     }
@@ -238,15 +346,17 @@ public static class WindowsHello
                     setHelloMouseBounds(false, default);
                     stage.RehideCursorsAndClamp();
                 }
-                else if (elapsed > 5000)
+                else if (elapsed >= OpenStuckTimeoutMs)
                 {
-                    Volatile.Write(ref userEscaped, 1);
+                    // Never appeared within 2.4s — broker is stuck/offline, trigger auto-refresh!
+                    Volatile.Write(ref stuckDetected, 1);
                     DismissHelloWindow();
                 }
             };
             guard.Start();
 
             var finished = await Task.WhenAny(task, cancelWait.Task, Task.Delay(timeout));
+            bool timedOut = finished != task && Volatile.Read(ref userEscaped) == 0 && Volatile.Read(ref stuckDetected) == 0;
             if (finished != task)
             {
                 DismissHelloWindow();
@@ -254,25 +364,42 @@ public static class WindowsHello
             }
 
             if (task.IsCompleted && task.Status == TaskStatus.RanToCompletion && task.Result == UserConsentVerificationResult.Verified)
-                return HelloOutcome.Verified;
+                return AttemptStatus.Verified;
 
-            if (Volatile.Read(ref userEscaped) != 0 || !task.IsCompleted || task.Status != TaskStatus.RanToCompletion)
-                return HelloOutcome.Canceled;
+            if (Volatile.Read(ref stuckDetected) != 0)
+            {
+                await EnsureCredDialogRemovedAsync(forceKillBroker: true);
+                return AttemptStatus.StuckOrBusy;
+            }
+
+            if (Volatile.Read(ref userEscaped) != 0 || timedOut)
+            {
+                await EnsureCredDialogRemovedAsync(forceKillBroker: true);
+                return AttemptStatus.Canceled;
+            }
+
+            if (!task.IsCompleted || task.Status != TaskStatus.RanToCompletion)
+            {
+                await EnsureCredDialogRemovedAsync(forceKillBroker: true);
+                return AttemptStatus.StuckOrBusy;
+            }
 
             return task.Result switch
             {
-                UserConsentVerificationResult.Verified => HelloOutcome.Verified,
-                UserConsentVerificationResult.RetriesExhausted => HelloOutcome.Tampered,
+                UserConsentVerificationResult.Verified => AttemptStatus.Verified,
+                UserConsentVerificationResult.RetriesExhausted => AttemptStatus.Tampered,
+                UserConsentVerificationResult.DeviceBusy => AttemptStatus.StuckOrBusy,
                 UserConsentVerificationResult.DeviceNotPresent
                     or UserConsentVerificationResult.NotConfiguredForUser
-                    or UserConsentVerificationResult.DisabledByPolicy => HelloOutcome.Unavailable,
-                _ => HelloOutcome.Canceled,
+                    or UserConsentVerificationResult.DisabledByPolicy => AttemptStatus.Unavailable,
+                _ => AttemptStatus.Canceled,
             };
         }
         catch (Exception ex)
         {
-            Logger.Write("Hello error: " + ex.Message);
-            return HelloOutcome.Canceled;
+            Logger.Write("Hello attempt error: " + ex.Message);
+            await EnsureCredDialogRemovedAsync(forceKillBroker: true);
+            return AttemptStatus.StuckOrBusy;
         }
         finally
         {
@@ -282,6 +409,66 @@ public static class WindowsHello
             stage.RehideCursorsAndClamp();
             try { host.Close(); } catch { }
         }
+    }
+
+    /// <summary>
+    /// Ensures any leftover/frozen Windows Hello dialog is truly gone. If it ignores WM_CLOSE
+    /// for more than ~180 ms, terminates only the current session's hung CredentialUIBroker process.
+    /// </summary>
+    private static async Task EnsureCredDialogRemovedAsync(bool forceKillBroker)
+    {
+        var cred = Native.FindWindow(CredDialogClass, null);
+        if (cred == IntPtr.Zero) return;
+
+        Native.PostMessage(cred, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        for (int i = 0; i < 6; i++)
+        {
+            await Task.Delay(30);
+            cred = Native.FindWindow(CredDialogClass, null);
+            if (cred == IntPtr.Zero || !Native.IsWindowVisible(cred)) return;
+        }
+
+        if (forceKillBroker)
+        {
+            TerminateSessionCredentialBrokers();
+            await Task.Delay(80);
+        }
+    }
+
+    /// <summary>Closes any lingering dialog and resets the current user's CredentialUIBroker so Windows spawns a fresh one.</summary>
+    private static async Task ResetStuckBrokerAsync()
+    {
+        var cred = Native.FindWindow(CredDialogClass, null);
+        if (cred != IntPtr.Zero)
+            Native.PostMessage(cred, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+
+        TerminateSessionCredentialBrokers();
+        await Task.Delay(180);
+    }
+
+    private static void TerminateSessionCredentialBrokers()
+    {
+        try
+        {
+            int mySession = Process.GetCurrentProcess().SessionId;
+            foreach (var p in Process.GetProcessesByName(BrokerProcessName))
+            {
+                try
+                {
+                    if (p.SessionId == mySession)
+                    {
+                        p.Kill();
+                        p.WaitForExit(350);
+                    }
+                }
+                catch { }
+                finally
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        catch { }
     }
 
     public static void ForceForeground(IntPtr hwnd)

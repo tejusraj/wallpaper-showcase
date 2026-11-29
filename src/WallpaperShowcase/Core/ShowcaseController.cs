@@ -74,6 +74,8 @@ public sealed class ShowcaseController
         {
             if (e.Mode == PowerModes.StatusChange)
                 _ui.Post(_ => OnPowerStatusChanged(), null);
+            else if (e.Mode == PowerModes.Resume)
+                _ = WindowsHello.WarmUpAsync();
         };
         SystemEvents.SessionSwitch += _sessionHandler;
         SystemEvents.DisplaySettingsChanged += _displayHandler;
@@ -401,8 +403,9 @@ public sealed class ShowcaseController
                 stage: _stage,
                 setHelloMouseBounds: (allowed, rect) => _blocker.SetHelloMouseBounds(allowed, rect),
                 onDialogVisible: () => _ui.Post(_ => WrongPasswordPulse.HideHelloOpening(), null),
+                onRefreshing: () => _ui.Post(_ => WrongPasswordPulse.ShowHelloRefreshing(), null),
                 escapeToken: _helloCts.Token,
-                timeout: TimeSpan.FromSeconds(25));
+                timeout: TimeSpan.FromSeconds(20));
         }
         catch (Exception ex)
         {
@@ -430,10 +433,12 @@ public sealed class ShowcaseController
         }
         else
         {
-            // Esc / Win / Cancel / focus shift: return cleanly to the locked wallpaper,
+            // Esc / Win / Cancel / offline fallback: return cleanly to the locked wallpaper,
             // dismiss any Start Menu flyout by focusing Progman, and re-enforce the stage.
             _stage.DismissStartAndEnforce();
             if (_settings.ShowAmbientClock) _clock.SetVisible(true);
+            if (outcome == HelloOutcome.Unavailable)
+                WrongPasswordPulse.ShowHelloUnavailable();
         }
     }
 
