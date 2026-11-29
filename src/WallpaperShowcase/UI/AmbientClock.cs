@@ -64,7 +64,7 @@ public sealed class AmbientClock : IDisposable
         private readonly SolidBrush _white = new(Color.FromArgb(248, 255, 255, 255));
         private readonly SolidBrush _softWhite = new(Color.FromArgb(215, 255, 255, 255));
         private readonly System.Windows.Forms.Timer _tickTimer;
-        private readonly System.Windows.Forms.Timer _fadeTimer;
+        private readonly VSyncPacer _vsync;
         private readonly Stopwatch _fadeSw = new();
 
         private IntPtr _hBitmap;
@@ -72,7 +72,6 @@ public sealed class AmbientClock : IDisposable
         private int _surfaceH;
         private int _lastUnit = -1;
         private byte _alpha;
-        private bool _hiResTimer;
 
         public ClockForm(string corner, bool use24Hour, string size, int opacityPercent, bool showSeconds, string fontName)
         {
@@ -94,13 +93,7 @@ public sealed class AmbientClock : IDisposable
             _tickTimer = new System.Windows.Forms.Timer { Interval = showSeconds ? 250 : 1000 };
             _tickTimer.Tick += (_, _) => UpdateIfTimeChanged();
 
-            _fadeTimer = new System.Windows.Forms.Timer { Interval = 8 };
-            _fadeTimer.Tick += OnFadeTick;
-        }
-
-        private void EndHiRes()
-        {
-            if (_hiResTimer) { _hiResTimer = false; try { Native.timeEndPeriod(1); } catch { } }
+            _vsync = new VSyncPacer(this, OnFadeFrame);
         }
 
         private void ReleaseBitmap()
@@ -130,9 +123,8 @@ public sealed class AmbientClock : IDisposable
             _alpha = 0;
             RenderSurface(DateTime.Now);
             PushLayered();
-            if (Native.timeBeginPeriod(1) == 0) _hiResTimer = true;
             _fadeSw.Restart();
-            _fadeTimer.Start();
+            _vsync.Start();
             _tickTimer.Start();
         }
 
@@ -142,7 +134,7 @@ public sealed class AmbientClock : IDisposable
             PushLayered();
         }
 
-        private void OnFadeTick(object? sender, EventArgs e)
+        private void OnFadeFrame()
         {
             if (IsDisposed) return;
             double t = Math.Clamp(_fadeSw.Elapsed.TotalMilliseconds / 260.0, 0.0, 1.0);
@@ -150,10 +142,7 @@ public sealed class AmbientClock : IDisposable
             _alpha = (byte)Math.Round(_targetAlpha * eased);
             PushLayered();
             if (t >= 1.0)
-            {
-                _fadeTimer.Stop();
-                EndHiRes();
-            }
+                _vsync.Stop();
         }
 
         private void UpdateIfTimeChanged()
@@ -273,11 +262,9 @@ public sealed class AmbientClock : IDisposable
         {
             if (disposing)
             {
-                EndHiRes();
+                _vsync.Dispose();
                 _tickTimer.Stop();
                 _tickTimer.Dispose();
-                _fadeTimer.Stop();
-                _fadeTimer.Dispose();
                 ReleaseBitmap();
                 _timeFont.Dispose();
                 _subFont.Dispose();

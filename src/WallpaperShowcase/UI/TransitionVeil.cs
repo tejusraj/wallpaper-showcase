@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using WallpaperShowcase.Interop;
@@ -8,35 +9,33 @@ using WallpaperShowcase.Interop;
 namespace WallpaperShowcase.UI;
 
 /// <summary>
-/// Zero-WPF, DWM hardware-composited crossfade veil across all monitors.
-/// Uses WS_EX_LAYERED + SetLayeredWindowAttributes (LWA_ALPHA) so DWM interpolates opacity
-/// directly on the GPU with zero CPU bitmap copies.
+/// Zero-WPF, DWM VSync-locked crossfade veil across all monitors.
+/// Syncs layered alpha updates directly to DwmFlush() so fades run at exact monitor refresh
+/// rate (60 / 120 / 144 / 240 Hz) with zero WM_TIMER jitter and zero CPU bitmap copies.
 /// </summary>
 public static class TransitionVeil
 {
-    public static async Task RunAsync(Action swapAction, int fadeInMs = 140, int fadeOutMs = 220)
+    public static async Task RunAsync(Action swapAction, int fadeInMs = 130, int fadeOutMs = 210, int settleMs = 45)
     {
         VeilForm? veil = null;
         bool swapped = false;
-        bool hiRes = false;
         try
         {
-            hiRes = Native.timeBeginPeriod(1) == 0;
             var bounds = SystemInformation.VirtualScreen;
             veil = new VeilForm(bounds);
             veil.Show();
             var hwnd = veil.Handle;
             Native.SetLayeredWindowAttributes(hwnd, 0, 0, Native.LWA_ALPHA);
 
-            await AnimateAlphaAsync(hwnd, 0, 255, fadeInMs, easeOut: true);
+            await AnimateAlphaVSyncAsync(hwnd, 0, 255, fadeInMs, easeOut: true);
 
             swapped = true;
             swapAction();
 
-            // Allow DWM one composition tick to present the new desktop behind the opaque veil.
-            await Task.Delay(20);
+            // Let parallel ShowWindowAsync minimizes/restores settle cleanly behind the opaque veil.
+            if (settleMs > 0) await Task.Delay(settleMs);
 
-            await AnimateAlphaAsync(hwnd, 255, 0, fadeOutMs, easeOut: false);
+            await AnimateAlphaVSyncAsync(hwnd, 255, 0, fadeOutMs, easeOut: false);
         }
         catch
         {
@@ -48,11 +47,10 @@ public static class TransitionVeil
         finally
         {
             try { veil?.Close(); veil?.Dispose(); } catch { }
-            if (hiRes) { try { Native.timeEndPeriod(1); } catch { } }
         }
     }
 
-    private static Task AnimateAlphaAsync(IntPtr hwnd, byte from, byte to, int durationMs, bool easeOut)
+    private static Task AnimateAlphaVSyncAsync(IntPtr hwnd, byte from, byte to, int durationMs, bool easeOut)
     {
         if (hwnd == IntPtr.Zero || durationMs <= 0)
         {
@@ -60,28 +58,33 @@ public static class TransitionVeil
             return Task.CompletedTask;
         }
 
-        var tcs = new TaskCompletionSource<bool>();
-        var sw = Stopwatch.StartNew();
-        var timer = new System.Windows.Forms.Timer { Interval = 6 };
-        timer.Tick += (_, _) =>
+        // SetLayeredWindowAttributes is thread-safe in Win32k; pacing it with DwmFlush on a worker
+        // gives silky VSync-locked 60/120/144/240 Hz frames without blocking the WinForms UI loop.
+        return Task.Run(() =>
         {
-            double t = Math.Clamp(sw.Elapsed.TotalMilliseconds / durationMs, 0.0, 1.0);
-            double eased = easeOut
-                ? 1.0 - Math.Pow(1.0 - t, 3.0)
-                : (t < 0.5 ? 4.0 * t * t * t : 1.0 - Math.Pow(-2.0 * t + 2.0, 3.0) / 2.0);
-
-            byte alpha = (byte)Math.Clamp(Math.Round(from + (to - from) * eased), 0, 255);
-            Native.SetLayeredWindowAttributes(hwnd, 0, alpha, Native.LWA_ALPHA);
-
-            if (t >= 1.0)
+            var sw = Stopwatch.StartNew();
+            byte lastAlpha = from;
+            while (true)
             {
-                timer.Stop();
-                timer.Dispose();
-                tcs.TrySetResult(true);
+                if (Native.DwmFlush() != 0)
+                    Thread.Sleep(8);
+
+                double t = Math.Clamp(sw.Elapsed.TotalMilliseconds / durationMs, 0.0, 1.0);
+                double eased = easeOut
+                    ? 1.0 - Math.Pow(1.0 - t, 3.2)
+                    : (t < 0.5 ? 8.0 * t * t * t * t : 1.0 - Math.Pow(-2.0 * t + 2.0, 4.0) / 2.0);
+
+                byte alpha = (byte)Math.Clamp(Math.Round(from + (to - from) * eased), 0, 255);
+                if (alpha != lastAlpha || t >= 1.0)
+                {
+                    lastAlpha = alpha;
+                    if (!Native.SetLayeredWindowAttributes(hwnd, 0, alpha, Native.LWA_ALPHA))
+                        break;
+                }
+
+                if (t >= 1.0) break;
             }
-        };
-        timer.Start();
-        return tcs.Task;
+        });
     }
 
     private sealed class VeilForm : Form

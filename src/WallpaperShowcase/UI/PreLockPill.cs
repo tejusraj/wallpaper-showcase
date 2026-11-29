@@ -71,7 +71,7 @@ public sealed class PreLockPill : IDisposable
         private readonly SolidBrush _primaryBrush;
         private readonly SolidBrush _secondaryBrush;
         private readonly StringFormat _centerFormat;
-        private readonly System.Windows.Forms.Timer _animTimer;
+        private readonly VSyncPacer _vsync;
         private readonly int _targetTop;
         private readonly int _slideOffset;
 
@@ -79,7 +79,6 @@ public sealed class PreLockPill : IDisposable
         private long _totalMs;
         private readonly Stopwatch _fadeSw = Stopwatch.StartNew();
         private bool _fadingOut;
-        private bool _hiResTimer;
         private byte _startAlpha = 242;
         private Action? _onClosed;
 
@@ -125,9 +124,7 @@ public sealed class PreLockPill : IDisposable
             _primaryBrush = new SolidBrush(primaryText);
             _secondaryBrush = new SolidBrush(secondaryText);
             _centerFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-
-            _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
-            _animTimer.Tick += OnTick;
+            _vsync = new VSyncPacer(this, OnFrame);
         }
 
         public void UpdateTiming(long deadlineTick, long totalMs)
@@ -141,19 +138,8 @@ public sealed class PreLockPill : IDisposable
             _onClosed = onClosed;
             _fadingOut = true;
             _startAlpha = 242;
-            BeginHiRes();
-            _animTimer.Interval = 8;
             _fadeSw.Restart();
-        }
-
-        private void BeginHiRes()
-        {
-            if (!_hiResTimer && Native.timeBeginPeriod(1) == 0) _hiResTimer = true;
-        }
-
-        private void EndHiRes()
-        {
-            if (_hiResTimer) { _hiResTimer = false; try { Native.timeEndPeriod(1); } catch { } }
+            _vsync.Start();
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -173,13 +159,11 @@ public sealed class PreLockPill : IDisposable
             base.OnHandleCreated(e);
             WinTheme.ApplyWindowChrome(Handle, useShellDark: true);
             Native.SetLayeredWindowAttributes(Handle, 0, 0, Native.LWA_ALPHA);
-            BeginHiRes();
-            _animTimer.Interval = 8;
             _fadeSw.Restart();
-            _animTimer.Start();
+            _vsync.Start();
         }
 
-        private void OnTick(object? sender, EventArgs e)
+        private void OnFrame()
         {
             if (IsDisposed) return;
 
@@ -194,12 +178,13 @@ public sealed class PreLockPill : IDisposable
                     int y = _targetTop + (int)Math.Round(_slideOffset * (1.0 - eased));
                     if (Top != y) Top = y;
                 }
-                else if (_animTimer.Interval != 33)
+                else
                 {
-                    Native.SetLayeredWindowAttributes(Handle, 0, 242, Native.LWA_ALPHA);
-                    if (Top != _targetTop) Top = _targetTop;
-                    EndHiRes();
-                    _animTimer.Interval = 33;
+                    if (Top != _targetTop)
+                    {
+                        Native.SetLayeredWindowAttributes(Handle, 0, 242, Native.LWA_ALPHA);
+                        Top = _targetTop;
+                    }
                 }
             }
             else
@@ -211,7 +196,7 @@ public sealed class PreLockPill : IDisposable
                 Top = _targetTop + (int)Math.Round(_slideOffset * eased);
                 if (t >= 1.0)
                 {
-                    _animTimer.Stop();
+                    _vsync.Stop();
                     Close();
                     Dispose();
                     _onClosed?.Invoke();
@@ -260,9 +245,7 @@ public sealed class PreLockPill : IDisposable
         {
             if (disposing)
             {
-                EndHiRes();
-                _animTimer.Stop();
-                _animTimer.Dispose();
+                _vsync.Dispose();
                 _titleFont.Dispose();
                 _subFont.Dispose();
                 _secFont.Dispose();

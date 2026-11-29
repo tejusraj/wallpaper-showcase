@@ -216,6 +216,9 @@ internal static class Native
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmFlush();
     public const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     public const int DWMWA_CLOAKED = 14;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -375,11 +378,4 @@ internal static class Native
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
-
-    // ---- High-resolution multimedia timer (scoped strictly to brief fades) --
-    [DllImport("winmm.dll")]
-    public static extern uint timeBeginPeriod(uint uPeriod);
-
-    [DllImport("winmm.dll")]
-    public static extern uint timeEndPeriod(uint uPeriod);
 }

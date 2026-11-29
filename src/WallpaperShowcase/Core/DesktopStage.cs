@@ -18,6 +18,16 @@ public sealed class DesktopStage
         32648, 32649, 32650, 32651, 32671, 32672,
     };
 
+    private static readonly byte[] BlankCursorAnd = CreateFilled(32 * 32 / 8, 0xFF);
+    private static readonly byte[] BlankCursorXor = new byte[32 * 32 / 8];
+
+    private static byte[] CreateFilled(int len, byte val)
+    {
+        var arr = new byte[len];
+        Array.Fill(arr, val);
+        return arr;
+    }
+
     private static readonly HashSet<string> IgnoredClasses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow",
@@ -117,18 +127,22 @@ public sealed class DesktopStage
         ShowIcons();
         ShowTaskbars();
 
-        // Restore bottom-most first so the original top window ends up on top again.
+        // Restore all windows simultaneously via ShowWindowAsync so heavy apps (Chrome, VS Code,
+        // Discord) never block the daemon UI thread sequentially during the unlock dissolve.
+        var toReenable = new List<IntPtr>(_minimized.Count);
         for (int i = _minimized.Count - 1; i >= 0; i--)
         {
             var h = _minimized[i];
             if (Native.IsWindow(h) && Native.IsIconic(h))
             {
                 SetTransitionsDisabled(h, true);
-                if (Native.IsHungAppWindow(h)) Native.ShowWindowAsync(h, Native.SW_RESTORE);
-                else Native.ShowWindow(h, Native.SW_RESTORE);
-                SetTransitionsDisabled(h, false);
+                Native.ShowWindowAsync(h, Native.SW_RESTORE);
+                toReenable.Add(h);
             }
         }
+        foreach (var h in toReenable)
+            SetTransitionsDisabled(h, false);
+
         _minimized.Clear();
         _minimizedSet.Clear();
 
@@ -170,14 +184,16 @@ public sealed class DesktopStage
             return true;
         }, IntPtr.Zero);
 
+        // Minimize all app windows in parallel via ShowWindowAsync so locking never stutters waiting
+        // on individual app message pumps.
         foreach (var h in targets)
         {
             SetTransitionsDisabled(h, true);
-            if (Native.IsHungAppWindow(h)) Native.ShowWindowAsync(h, Native.SW_MINIMIZE);
-            else Native.ShowWindow(h, Native.SW_MINIMIZE);
-            SetTransitionsDisabled(h, false);
+            Native.ShowWindowAsync(h, Native.SW_MINIMIZE);
             if (_minimizedSet.Add(h)) _minimized.Add(h);
         }
+        foreach (var h in targets)
+            SetTransitionsDisabled(h, false);
         return targets.Count;
     }
 
@@ -307,13 +323,10 @@ public sealed class DesktopStage
 
     private void HideCursors()
     {
-        var and = new byte[32 * 32 / 8];
-        var xor = new byte[32 * 32 / 8];
-        Array.Fill(and, (byte)0xFF);
         var hInst = Native.GetModuleHandle(null);
         foreach (var id in CursorIds)
         {
-            var blank = Native.CreateCursor(hInst, 0, 0, 32, 32, and, xor);
+            var blank = Native.CreateCursor(hInst, 0, 0, 32, 32, BlankCursorAnd, BlankCursorXor);
             if (blank != IntPtr.Zero && !Native.SetSystemCursor(blank, id))
                 Native.DestroyCursor(blank);
         }

@@ -269,12 +269,16 @@ public sealed class DaemonApp : ApplicationContext
             return;
         }
 
-        // Signal our own Settings UI process to close cleanly before fading in.
+        // Signal our own Settings UI process to close cleanly, then begin the fade as soon as it closes
+        // (polls every 15 ms up to 135 ms instead of sleeping a flat delay).
         AppIpc.Signal(AppIpc.CloseSettingsEvent);
 
-        var t = new System.Windows.Forms.Timer { Interval = 110 };
+        int waited = 0;
+        var t = new System.Windows.Forms.Timer { Interval = 15 };
         t.Tick += (_, _) =>
         {
+            waited += 15;
+            if (AppIpc.IsSettingsWindowOpen() && waited < 135) return;
             t.Stop();
             t.Dispose();
             _startingSoon = false;

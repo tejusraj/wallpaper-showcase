@@ -181,6 +181,11 @@ public partial class SettingsWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         _loading = true;
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            Opacity = 0;
+            BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = EaseOutCubic });
+        }
 
         ApplyAccentTheme();
         GeneralVersionTitle.Text = $"Wallpaper Showcase {UpdateChecker.CurrentVersionDisplay}";
@@ -396,10 +401,10 @@ public partial class SettingsWindow : Window
         {
             var tt = active.RenderTransform as TranslateTransform;
             if (tt == null) { tt = new TranslateTransform(); active.RenderTransform = tt; }
-            active.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(170)) { EasingFunction = EaseOutCubic });
-            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(170)) { EasingFunction = EaseOutCubic });
-            StickyPageTitle.BeginAnimation(OpacityProperty, new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = EaseOutCubic });
-            StickyPageSubtitle.BeginAnimation(OpacityProperty, new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = EaseOutCubic });
+            active.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(145)) { EasingFunction = EaseOutCubic });
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6.0, 0.0, TimeSpan.FromMilliseconds(145)) { EasingFunction = EaseOutCubic });
+            StickyPageTitle.BeginAnimation(OpacityProperty, new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = EaseOutCubic });
+            StickyPageSubtitle.BeginAnimation(OpacityProperty, new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = EaseOutCubic });
         }
         else
         {
@@ -543,14 +548,14 @@ public partial class SettingsWindow : Window
 
         double current = ContentScroll.VerticalOffset;
         double diff = _scrollTarget - current;
-        if (Math.Abs(diff) < 0.25)
+        if (Math.Abs(diff) < 0.15)
         {
             ContentScroll.ScrollToVerticalOffset(_scrollTarget);
             StopSmoothScroll();
             return;
         }
-        // Exponential decay: feels identically silky across 60 Hz, 120 Hz, and 144 Hz displays.
-        double factor = 1.0 - Math.Exp(-15.0 * dt);
+        // Exponential decay: feels crisp and identically silky across 60 Hz, 120 Hz, and 144 Hz displays.
+        double factor = 1.0 - Math.Exp(-18.0 * dt);
         ContentScroll.ScrollToVerticalOffset(current + diff * factor);
     }
 
@@ -1576,7 +1581,35 @@ public partial class SettingsWindow : Window
     {
         if (e.Key == Key.Capital)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(UpdateCapsLockIndicator));
-        _activeRecorder?.HandlePreviewKeyDown(e);
+
+        if (_activeRecorder != null)
+        {
+            _activeRecorder.HandlePreviewKeyDown(e);
+            return;
+        }
+
+        if (e.Key is Key.PageUp or Key.PageDown or Key.Home or Key.End or Key.Up or Key.Down)
+            StopSmoothScroll();
+
+        // Fast keyboard tab switching (Ctrl+1..6) when not editing text or recording a shortcut.
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            RadioButton? target = e.Key switch
+            {
+                Key.D1 => NavOverview,
+                Key.D2 => NavGeneral,
+                Key.D3 => NavSecurity,
+                Key.D4 => NavAutomation,
+                Key.D5 => NavAppearance,
+                Key.D6 => NavDiagnostics,
+                _ => null,
+            };
+            if (target != null)
+            {
+                e.Handled = true;
+                NavigateTo(target);
+            }
+        }
     }
 
     private void Window_PreviewKeyUp(object sender, KeyEventArgs e)

@@ -183,7 +183,7 @@ public sealed class ShowcaseController
             if (fadeIn == 0 && fadeOut == 0)
                 _stage.Enter();
             else
-                await TransitionVeil.RunAsync(() => _stage.Enter(), fadeIn, fadeOut);
+                await TransitionVeil.RunAsync(() => _stage.Enter(), fadeIn, fadeOut, settleMs: 40);
         }
         catch (Exception ex)
         {
@@ -237,7 +237,7 @@ public sealed class ShowcaseController
         {
             var (fadeIn, fadeOut) = GetFadeDurations(entering: false);
             if (useVeil && (fadeIn > 0 || fadeOut > 0))
-                await TransitionVeil.RunAsync(() => _stage.Exit(), fadeIn, fadeOut);
+                await TransitionVeil.RunAsync(() => _stage.Exit(), fadeIn, fadeOut, settleMs: 55);
             else
                 _stage.Exit();
         }

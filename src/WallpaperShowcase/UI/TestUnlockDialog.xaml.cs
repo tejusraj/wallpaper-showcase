@@ -55,11 +55,12 @@ public partial class TestUnlockDialog : Window
             UpdateCapsLockIndicator();
             if (SystemParameters.ClientAreaAnimation)
             {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                ease.Freeze();
                 Opacity = 0;
-                BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140))
-                {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                });
+                BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(155)) { EasingFunction = ease });
+                DialogScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.965, 1.0, TimeSpan.FromMilliseconds(165)) { EasingFunction = ease });
+                DialogScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.965, 1.0, TimeSpan.FromMilliseconds(165)) { EasingFunction = ease });
             }
             TestPassword.Focus();
         };

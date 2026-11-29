@@ -111,7 +111,8 @@ public static class WrongPasswordPulse
         private const double FadeOutMs = 220.0;
 
         private readonly Action _onDone;
-        private readonly System.Windows.Forms.Timer _timer;
+        private readonly VSyncPacer _vsync;
+        private readonly System.Windows.Forms.Timer _holdTimer;
         private readonly Stopwatch _sw = Stopwatch.StartNew();
         private readonly Font _primaryFont;
         private readonly Font _secondaryFont;
@@ -131,7 +132,6 @@ public static class WrongPasswordPulse
         private double _fadeOutStartMs;
         private byte _fadeOutStartAlpha = 255;
         private byte _lastAlpha;
-        private bool _hiResTimer;
 
         public PillKind CurrentKind => _kind;
 
@@ -152,8 +152,13 @@ public static class WrongPasswordPulse
             _primaryFont = new Font("Segoe UI Variable Text", 9.5f, FontStyle.Bold, GraphicsUnit.Point);
             _secondaryFont = new Font("Segoe UI Variable Text", 9.25f, FontStyle.Regular, GraphicsUnit.Point);
             _badgeFont = new Font("Segoe UI Variable Text", 7.5f, FontStyle.Bold, GraphicsUnit.Point);
-            _timer = new System.Windows.Forms.Timer { Interval = 8 };
-            _timer.Tick += OnTick;
+            _vsync = new VSyncPacer(this, OnFrame);
+            _holdTimer = new System.Windows.Forms.Timer { Interval = 100 };
+            _holdTimer.Tick += (_, _) =>
+            {
+                _holdTimer.Stop();
+                if (!IsDisposed) _vsync.Start();
+            };
 
             PrepareSurface(kind, primary, secondary, remainingAttempts, maxAttempts, capsBadge, shake, holdMs);
         }
@@ -164,21 +169,20 @@ public static class WrongPasswordPulse
             bool shake, int holdMs)
         {
             PrepareSurface(kind, primary, secondary, remainingAttempts, maxAttempts, capsBadge, shake, holdMs);
-            BeginHiRes();
-            _timer.Interval = 8;
+            _holdTimer.Stop();
             _sw.Restart();
-            if (!_timer.Enabled) _timer.Start();
             Push(0, 0, Math.Max(_lastAlpha, (byte)48));
+            _vsync.Start();
         }
 
         public void BeginFadeOut()
         {
             if (_forcingFadeOut || IsDisposed) return;
+            _holdTimer.Stop();
             _forcingFadeOut = true;
             _fadeOutStartMs = _sw.Elapsed.TotalMilliseconds;
             _fadeOutStartAlpha = _lastAlpha;
-            BeginHiRes();
-            _timer.Interval = 8;
+            _vsync.Start();
         }
 
         private void PrepareSurface(
@@ -428,16 +432,6 @@ public static class WrongPasswordPulse
             return path;
         }
 
-        private void BeginHiRes()
-        {
-            if (!_hiResTimer && Native.timeBeginPeriod(1) == 0) _hiResTimer = true;
-        }
-
-        private void EndHiRes()
-        {
-            if (_hiResTimer) { _hiResTimer = false; try { Native.timeEndPeriod(1); } catch { } }
-        }
-
         private void ReleaseBitmap()
         {
             if (_hBmp != IntPtr.Zero)
@@ -462,13 +456,12 @@ public static class WrongPasswordPulse
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            BeginHiRes();
             _sw.Restart();
             Push(0, _slidePx, 0);
-            _timer.Start();
+            _vsync.Start();
         }
 
-        private void OnTick(object? sender, EventArgs e)
+        private void OnFrame()
         {
             if (IsDisposed) return;
             double ms = _sw.Elapsed.TotalMilliseconds;
@@ -509,20 +502,18 @@ public static class WrongPasswordPulse
                 alpha = 255;
                 if (!_shake || ms >= ShakeMs)
                 {
-                    if (_timer.Interval != 33)
-                    {
-                        EndHiRes();
-                        _timer.Interval = 33;
-                    }
+                    // Static hold phase: settle at exact (0, 0, 255), park VSync thread (0% CPU),
+                    // and wake cleanly right when fade-out begins.
+                    Push(0, 0, 255);
+                    _vsync.Stop();
+                    int waitMs = Math.Max(16, (int)Math.Ceiling(activeEnd - ms));
+                    _holdTimer.Interval = waitMs;
+                    _holdTimer.Start();
+                    return;
                 }
             }
             else
             {
-                if (_timer.Interval != 8)
-                {
-                    BeginHiRes();
-                    _timer.Interval = 8;
-                }
                 double t = (ms - activeEnd) / FadeOutMs;
                 double eased = t * t * t;
                 alpha = (byte)Math.Clamp(Math.Round(255.0 * (1.0 - eased)), 0, 255);
@@ -540,8 +531,8 @@ public static class WrongPasswordPulse
 
         private void FinishAndClose()
         {
-            _timer.Stop();
-            EndHiRes();
+            _holdTimer.Stop();
+            _vsync.Stop();
             Close();
             Dispose();
             _onDone();
@@ -581,9 +572,9 @@ public static class WrongPasswordPulse
         {
             if (disposing)
             {
-                EndHiRes();
-                _timer.Stop();
-                _timer.Dispose();
+                _vsync.Dispose();
+                _holdTimer.Stop();
+                _holdTimer.Dispose();
                 ReleaseBitmap();
                 _primaryFont.Dispose();
                 _secondaryFont.Dispose();
